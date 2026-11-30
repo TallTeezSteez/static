@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shows: DEFAULT_SHOWS,
   nflLink: 'https://www.youtube.com/results?search_query=NFL+Sunday+Ticket',
   blockWords: DEFAULT_BLOCK_WORDS,
+  watchWords: ['Whiplash', 'GTA 6 PC', 'GTA VI PC', 'DexNom', 'Marvisak', 'GDK', 'jailbreak', 'homebrew'],
 };
 
 const str = (v: unknown, max = 200): string | null => (typeof v === 'string' ? v.slice(0, max) : null);
@@ -86,6 +87,7 @@ export function mergeSettings(current: Settings, patch: any): Settings {
     if (topics.length) next.topics = topics;
   }
   if (Array.isArray(patch.blockWords)) next.blockWords = [...new Set(strList(patch.blockWords, 300, 1000).map((w) => w.toLowerCase()).filter((w) => w.length <= 60))];
+  if (Array.isArray(patch.watchWords)) next.watchWords = [...new Map(strList(patch.watchWords, 50, 60).map((w) => [w.toLowerCase(), w] as const)).values()];
   if (Array.isArray(patch.shows)) next.shows = patch.shows.map(cleanShow).filter((s: Show | null): s is Show => !!s).slice(0, 40);
   return next;
 }

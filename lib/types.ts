@@ -79,6 +79,7 @@ export type Settings = {
   shows: Show[];
   nflLink: string;
   blockWords: string[]; // a video with one of these in its title or channel name is never offered
+  watchWords: string[]; // a paper story with one of these words in its title goes in Following at the top
 };
 
 export type Secrets = {

@@ -69,7 +69,9 @@ export default function App() {
       const found = (r.gather?.uploads?.videos || 0) + (r.gather?.search?.videos || 0);
       if (found > 0) { setVersion((v) => v + 1); toast(`${found} new videos came in`); }
     }).catch(() => undefined);
-    post('/api/refresh', { only: 'paper' }).catch(() => undefined);
+    post<any>('/api/refresh', { only: 'paper' }).then((r) => {
+      if (r.feeds?.added > 0) window.dispatchEvent(new Event('static:paper-updated'));
+    }).catch(() => undefined);
     const p = new URLSearchParams(location.search).get('twitch');
     if (p) {
       toast(/^\d+$/.test(p) ? `Pulled in ${p} Twitch channels` : p === 'not-set-up' ? 'Add your Twitch keys first.' : "Twitch didn't finish. Try again.");

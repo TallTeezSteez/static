@@ -227,7 +227,7 @@ const PRIVATE: Record<string, Handler> = {
 
   'GET /api/nfl': async (c) => json(await getNfl(c)),
 
-  'GET /api/paper': async (c) => json(await buildEdition(c)),
+  'GET /api/paper': async (c) => json(await buildEdition(c, { visit: true })),
 
   'POST /api/article': async (c) => {
     const id = Number(c.body?.id);
