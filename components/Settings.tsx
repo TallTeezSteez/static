@@ -389,6 +389,7 @@ function PaperSettings({ s, sections, save, toast }: { s: SettingsData; sections
   const [url, setUrl] = useState('');
   const [section, setSection] = useState(sections[0]?.id || 'tech');
   const [loc, setLoc] = useState({ name: s.location.name, lat: String(s.location.lat), lon: String(s.location.lon) });
+  const [watch, setWatch] = useState((s.watchWords || []).join(', '));
   const load = useCallback(() => get('/api/feeds').then((r) => setFeeds(r.feeds)).catch(() => undefined), []);
   useEffect(() => { load(); }, [load]);
   const saveLoc = () => { if (loc.name.trim() && loc.lat.trim() && loc.lon.trim()) save({ location: { name: loc.name.trim(), lat: Number(loc.lat), lon: Number(loc.lon) } }); };
@@ -403,6 +404,11 @@ function PaperSettings({ s, sections, save, toast }: { s: SettingsData; sections
           <input type="text" style={{ width: 76 }} value={loc.lat} onChange={(e) => setLoc({ ...loc, lat: e.target.value })} onBlur={saveLoc} />
           <input type="text" style={{ width: 86 }} value={loc.lon} onChange={(e) => setLoc({ ...loc, lon: e.target.value })} onBlur={saveLoc} />
         </span>
+      </div>
+      <div className="field">
+        <label>Following <div className="hint">Stories with any of these in the headline go at the top of the paper. Separate with commas.</div></label>
+        <input type="text" style={{ width: 320 }} value={watch} onChange={(e) => setWatch(e.target.value)}
+          onBlur={() => save({ watchWords: watch.split(',').map((w) => w.trim()).filter(Boolean) })} />
       </div>
       <h4>Add a feed</h4>
       <div className="inline">

@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db, Deps } from '@/lib/types';
 import { parseFeed, toSummary } from '@/lib/rss';
-import { ADDED_FEEDS_V2, DEFAULT_FEEDS, RETIRED_FEEDS, SECTIONS, buildEdition, refreshFeeds, spreadSources, type Article } from '@/lib/paper';
+import { ADDED_FEEDS_V2, DEFAULT_FEEDS, RETIRED_FEEDS, SECTIONS, dropRepeats, matchesWatch, splitOutlet, buildEdition, refreshFeeds, spreadSources, type Article } from '@/lib/paper';
 import { codeWords } from '@/lib/weather';
 import { upsertVideos } from '@/lib/gather';
 import { DEFAULT_TOPICS } from '@/lib/topics';
@@ -66,7 +66,7 @@ describe('the paper', () => {
   beforeEach(async () => { db = await testDb(); });
   afterAll(closeDb);
 
-  const art = (over: Partial<Article>): Article => ({ id: 1, url: 'u', title: 't', summary: '', image: '', publishedAt: NOW.toISOString(), section: 'ai', source: 'A', saved: false, read: false, ...over });
+  const art = (over: Partial<Article>): Article => ({ id: 1, url: 'u', title: 't', summary: '', image: '', publishedAt: NOW.toISOString(), section: 'ai', source: 'A', saved: false, read: false, isNew: false, ...over });
 
   it('starts with a feed for every section', () => {
     for (const s of SECTIONS) expect(DEFAULT_FEEDS.some((f) => f.section === s.id)).toBe(true);
@@ -187,6 +187,52 @@ describe('the paper', () => {
     await refreshFeeds(makeDeps(db, { fetch: fakeFetch([['github.com', () => atom]]) }));
     expect((await db.query('select title from articles order by title')).rows.map((x: any) => x.title))
       .toEqual(['dev pushed to main in dev/port', 'dev released v0.3 of dev/port']);
+  });
+
+  it('splits the outlet off a Google News headline', () => {
+    expect(splitOutlet('Project Whiplash releases its GTA 6 build - Dexerto')).toEqual({ title: 'Project Whiplash releases its GTA 6 build', outlet: 'Dexerto' });
+    expect(splitOutlet('Short - X')).toBeNull();
+    expect(splitOutlet('No outlet on this one at all')).toBeNull();
+  });
+
+  it('matches watch words as whole words, any case', () => {
+    const w = ['GDK', 'GTA 6 PC', 'jailbreak'];
+    expect(matchesWatch('Xbox GDK leak hits the scene', w)).toBe(true);
+    expect(matchesWatch('New GDKX build out', w)).toBe(false);
+    expect(matchesWatch('The gta 6  pc port runs at 20 fps', w)).toBe(true);
+    expect(matchesWatch('PS5 Jailbreak for firmware 11', w)).toBe(true);
+    expect(matchesWatch('Nothing to see here', w)).toBe(false);
+    expect(matchesWatch('C++ (and more)', ['C++'])).toBe(true);
+  });
+
+  it('keeps one copy of the same story from two places', () => {
+    const list = [art({ id: 1, title: 'Whiplash GTA 6 build is out!' }), art({ id: 2, title: 'Whiplash: GTA 6 build is out', url: 'v' }), art({ id: 3, title: 'Other', url: 'w' })];
+    expect(dropRepeats(list).map((a) => a.id)).toEqual([1, 3]);
+  });
+
+  it('puts watched stories in Following, names the outlet from news searches, and tags what is new since the last visit', async () => {
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '2')`);
+    await db.query(`insert into feeds (url, title, section) values ('https://news.google.com/rss/search?q=x', 'News: port', 'portwatch'), ('https://ai.example/feed', 'AI Site', 'ai')`);
+    const f = fakeFetch([
+      ['news.google.com', () => rss([{ title: 'Whiplash ships its first GTA 6 PC build - Dexerto', link: 'https://news.google.com/a', hours: 1 }, { title: 'Port tracker roundup for the week - VGC', link: 'https://news.google.com/b', hours: 2 }])],
+      ['ai.example', () => rss([{ title: 'Model news', link: 'https://ai.example/a', hours: 1 }])],
+      weatherRoute,
+    ]);
+    deps = makeDeps(db, { fetch: f });
+    await refreshFeeds(deps);
+    const first = await buildEdition(deps, { visit: true });
+    expect(first.following.map((a) => [a.title, a.source])).toEqual([['Whiplash ships its first GTA 6 PC build', 'Dexerto']]);
+    expect(first.sections.find((s) => s.id === 'portwatch')!.articles.map((a) => a.source)).toEqual(['VGC']);
+    expect(first.following[0].isNew).toBe(false); // first visit ever: nothing to compare with
+    // an hour later, a new story arrives; it is tagged new, the old ones are not
+    const later = new Date(NOW.getTime() + 3600_000);
+    await db.query(`insert into articles (feed_id, url, title, section, source, published_at, fetched_at) values (2, 'https://ai.example/new', 'Fresh model drop', 'ai', 'AI Site', $1, $1)`, [later]);
+    const second = await buildEdition(makeDeps(db, { fetch: f, now: () => new Date(later.getTime() + 60_000) }), { visit: true });
+    const ai = second.sections.find((s) => s.id === 'ai')!.articles;
+    expect(ai.map((a) => [a.title, a.isNew])).toEqual([['Fresh model drop', true], ['Model news', false]]);
+    // reloading a few minutes later is the same visit, so the tag stays
+    const third = await buildEdition(makeDeps(db, { fetch: f, now: () => new Date(later.getTime() + 5 * 60_000) }), { visit: true });
+    expect(third.sections.find((s) => s.id === 'ai')!.articles[0].isNew).toBe(true);
   });
 
   it('adds, switches off and removes feeds', async () => {

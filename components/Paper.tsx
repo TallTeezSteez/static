@@ -17,6 +17,7 @@ function useArticleState(article: Article) {
 function Byline({ a, saved, toggleSave }: { a: Article; saved: boolean; toggleSave: () => void }) {
   return (
     <div className="byline">
+      {a.isNew && <span className="pill ok">New</span>}
       <span>{a.source}</span><span>·</span><span>{ago(a.publishedAt)}</span>
       <button className={`iconbtn small${saved ? ' on' : ''}`} onClick={toggleSave} aria-label={saved ? 'Saved' : 'Save for later'} data-tip={saved ? 'Saved' : 'Save for later'}>
         {saved ? <BookmarkCheck className="icon" /> : <Bookmark className="icon" />}
@@ -55,6 +56,12 @@ export default function Paper({ actions, openSettings, tz }: Props) {
 
   const load = useCallback(() => get<Edition>('/api/paper').then((e) => { setEd(e); setError(''); }).catch((e) => setError(e.message)), []);
   useEffect(() => { load(); }, [load]);
+  // The app checks the feeds when it opens; when that brings in anything, show it without a manual refresh.
+  useEffect(() => {
+    const again = () => { load(); };
+    window.addEventListener('static:paper-updated', again);
+    return () => window.removeEventListener('static:paper-updated', again);
+  }, [load]);
 
   async function refresh() {
     setBusy(true);
@@ -70,7 +77,7 @@ export default function Paper({ actions, openSettings, tz }: Props) {
   if (!ed) return <div className="center"><span className="spinner" /></div>;
 
   const today = new Date(ed.date).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: tz });
-  const noArticles = ed.sections.every((s) => s.articles.length === 0);
+  const noArticles = ed.following.length === 0 && ed.sections.every((s) => s.articles.length === 0);
   return (
     <div className="page">
       <div className="paper">
@@ -110,6 +117,16 @@ export default function Paper({ actions, openSettings, tz }: Props) {
               <button className="btn primary" onClick={refresh} disabled={busy}>{busy ? <span className="spinner" /> : <RefreshCw className="icon" />} Get today&apos;s paper</button>
             </div>
           </div>
+        )}
+
+        {ed.following.length > 0 && (
+          <section className="psection">
+            <h2>Following</h2>
+            <div className="pcols">
+              <Lead a={ed.following[0]} />
+              <div>{ed.following.slice(1).map((a) => <Row key={a.id} a={a} />)}</div>
+            </div>
+          </section>
         )}
 
         {ed.sections.map((s) => (

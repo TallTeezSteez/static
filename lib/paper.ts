@@ -5,9 +5,9 @@ import { loadCandidates, selectPicks } from './picks';
 import { feedTitle, parseFeed } from './rss';
 import { getWeather, type Weather } from './weather';
 
-export const SECTIONS: { id: string; name: string; topic?: string }[] = [
-  { id: 'portwatch', name: 'GTA 6 port watch' },
-  { id: 'scene', name: 'Leaks, jailbreaks & hacks' },
+export const SECTIONS: { id: string; name: string; topic?: string; size?: number }[] = [
+  { id: 'portwatch', name: 'GTA 6 port watch', size: 10 },
+  { id: 'scene', name: 'Leaks, jailbreaks & hacks', size: 10 },
   { id: 'ai', name: 'AI', topic: 'ai' },
   { id: 'local', name: 'Local models' },
   { id: 'server', name: 'Home server' },
@@ -131,6 +131,13 @@ const SAME_HOST_GAP_MS = 1500;
 
 class TryLater extends Error {}
 
+/** Google News titles end with " - Outlet"; the outlet makes a better byline than the search's name. */
+export function splitOutlet(title: string): { title: string; outlet: string } | null {
+  const i = title.lastIndexOf(' - ');
+  if (i < 10 || title.length - i > 63) return null;
+  return { title: title.slice(0, i).trim(), outlet: title.slice(i + 3).trim() };
+}
+
 export type RefreshResult = { checked: number; ok: number; failed: number; added: number };
 
 async function readOneFeed(deps: Deps, feed: any, now: Date, result: RefreshResult): Promise<void> {
@@ -148,11 +155,15 @@ async function readOneFeed(deps: Deps, feed: any, now: Date, result: RefreshResu
     if (items.length === 0) throw new Error('no articles found');
     if (feed.url.startsWith('https://github.com/')) items = items.filter((it) => !GITHUB_NOISE.test(it.title));
     const source = safeText(feed.title || feedTitle(xml) || new URL(feed.url).hostname);
-    const rows = items.map((it) => ({ ...it, url: it.url.slice(0, 1000), title: it.title.slice(0, 300) }));
+    const fromNewsSearch = feed.url.startsWith('https://news.google.com/');
+    const rows = items.map((it) => {
+      const split = fromNewsSearch ? splitOutlet(it.title) : null;
+      return { ...it, url: it.url.slice(0, 1000), title: (split ? split.title : it.title).slice(0, 300), source: split ? safeText(split.outlet).slice(0, 80) : '' };
+    });
     const ins = await db.query(
-      `insert into articles (feed_id, url, title, summary, image, published_at, section, source)
-       select $2, x.url, x.title, x.summary, x.image, coalesce(x."publishedAt", $5), $3, $4
-       from jsonb_to_recordset($1::jsonb) as x(url text, title text, summary text, image text, "publishedAt" timestamptz)
+      `insert into articles (feed_id, url, title, summary, image, published_at, section, source, fetched_at)
+       select $2, x.url, x.title, x.summary, x.image, coalesce(x."publishedAt", $5), $3, coalesce(nullif(x.source, ''), $4), $5
+       from jsonb_to_recordset($1::jsonb) as x(url text, title text, summary text, image text, "publishedAt" timestamptz, source text)
        on conflict (url) do nothing returning id`,
       [jsonParam(rows), feed.id, feed.section, source, now]);
     result.added += ins.rows.length;
@@ -197,21 +208,60 @@ export async function refreshFeeds(deps: Deps, opts: { force?: boolean } = {}): 
   return result;
 }
 
-export type Article = { id: number; url: string; title: string; summary: string; image: string; publishedAt: string | null; section: string; source: string; saved: boolean; read: boolean };
+export type Article = { id: number; url: string; title: string; summary: string; image: string; publishedAt: string | null; section: string; source: string; saved: boolean; read: boolean; isNew: boolean };
 export type Edition = {
   date: string;
   weather: Weather | null;
+  following: Article[];
   sections: { id: string; name: string; articles: Article[]; videos: Pick[] }[];
   saved: Article[];
   feedProblems: number;
 };
 
-function toArticle(a: any): Article {
+function toArticle(a: any, since: Date | null = null): Article {
   return {
     id: a.id, url: a.url, title: a.title, summary: a.summary, image: a.image,
     publishedAt: a.published_at ? new Date(a.published_at).toISOString() : null,
     section: a.section, source: a.source, saved: a.saved, read: a.read,
+    isNew: !!since && !a.read && new Date(a.fetched_at) > since,
   };
+}
+
+/** The same story from two places (a site's own feed and a news search) is kept once. */
+export function headlineKey(title: string): string {
+  return title.toLowerCase().replace(/&[a-z]+;/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 70);
+}
+
+export function dropRepeats(articles: Article[]): Article[] {
+  const seen = new Set<string>();
+  return articles.filter((a) => {
+    const key = headlineKey(a.title);
+    if (!key || seen.has(key) || seen.has(a.url)) return false;
+    seen.add(key); seen.add(a.url);
+    return true;
+  });
+}
+
+/** Whole-word, any case: "GDK" matches "Xbox GDK leak" but not "GDKX"; "GTA 6 PC" matches "GTA 6 PC port". */
+export function matchesWatch(title: string, words: string[]): boolean {
+  return words.some((w) => {
+    const esc = w.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+    return esc !== '' && new RegExp(`(^|[^a-z0-9])${esc}([^a-z0-9]|$)`, 'i').test(title);
+  });
+}
+
+const VISIT_GAP_MS = 30 * 60_000;
+
+/**
+ * "New" means it came in since his last visit. Opening the paper again within half an hour counts as the same visit,
+ * so the tags don't vanish when the page reloads itself after a refresh.
+ */
+async function lastVisitBaseline(db: Db, now: Date): Promise<Date | null> {
+  const v = await kvGet<{ at: string; baseline: string | null }>(db, 'paper:visit');
+  const at = v ? new Date(v.at) : null;
+  const baseline = at && now.getTime() - at.getTime() < VISIT_GAP_MS ? (v!.baseline ? new Date(v!.baseline) : null) : at;
+  await kvSet(db, 'paper:visit', { at: now.toISOString(), baseline: baseline ? baseline.toISOString() : null });
+  return baseline;
 }
 
 /** Newest first, but one article per source before any source gets a second, so one busy site can't fill a section. */
@@ -228,15 +278,19 @@ export function spreadSources(articles: Article[], max: number): Article[] {
   return out;
 }
 
-/** Today's paper: each section's newest articles (last 36 hours, or the last week when it's been quiet) plus two videos. */
-export async function buildEdition(deps: Deps): Promise<Edition> {
+/** Today's paper: stories matching his watch words up top, then each section's newest articles (last 36 hours, or the last week when it's been quiet) plus two videos. */
+export async function buildEdition(deps: Deps, opts: { visit?: boolean } = {}): Promise<Edition> {
   const { db } = deps;
   const now = deps.now();
   const settings = await loadSettings(db);
+  const since = opts.visit ? await lastVisitBaseline(db, now) : null;
   const recent = await db.query<any>(
     `select * from articles where coalesce(published_at, fetched_at) > $1 order by coalesce(published_at, fetched_at) desc limit 1500`,
     [new Date(now.getTime() - 7 * 86400_000)]);
-  const all = recent.rows.map(toArticle);
+  const everything = dropRepeats(recent.rows.map((r) => toArticle(r, since)));
+  const following = settings.watchWords.length ? everything.filter((a) => matchesWatch(a.title, settings.watchWords)).slice(0, 8) : [];
+  const inFollowing = new Set(following.map((a) => a.id));
+  const all = everything.filter((a) => !inFollowing.has(a.id));
   const dayAndHalf = now.getTime() - 36 * 3600_000;
   const candidates = await loadCandidates(db, settings.blockWords);
   const used = new Set<string>();
@@ -244,7 +298,7 @@ export async function buildEdition(deps: Deps): Promise<Edition> {
   for (const sec of SECTIONS) {
     const mine = all.filter((a) => a.section === sec.id);
     const fresh = mine.filter((a) => a.publishedAt && Date.parse(a.publishedAt) > dayAndHalf);
-    const articles = spreadSources(fresh.length >= 3 ? fresh : mine, 6);
+    const articles = spreadSources(fresh.length >= 3 ? fresh : mine, sec.size ?? 6);
     let videos: Pick[] = [];
     if (sec.topic) {
       videos = selectPicks(candidates, { shelf: sec.topic, n: 2, exclude: [...used] }, settings, now, deps.rng).picks;
@@ -257,8 +311,9 @@ export async function buildEdition(deps: Deps): Promise<Edition> {
   return {
     date: now.toISOString(),
     weather: await getWeather(deps, settings.location),
+    following,
     sections,
-    saved: saved.rows.map(toArticle),
+    saved: saved.rows.map((r) => toArticle(r)),
     feedProblems: Number(problems.rows[0].n),
   };
 }
