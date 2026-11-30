@@ -6,6 +6,8 @@ import { feedTitle, parseFeed } from './rss';
 import { getWeather, type Weather } from './weather';
 
 export const SECTIONS: { id: string; name: string; topic?: string }[] = [
+  { id: 'portwatch', name: 'GTA 6 port watch' },
+  { id: 'scene', name: 'Leaks, jailbreaks & hacks' },
   { id: 'ai', name: 'AI', topic: 'ai' },
   { id: 'local', name: 'Local models' },
   { id: 'server', name: 'Home server' },
@@ -18,6 +20,37 @@ export const SECTIONS: { id: string; name: string; topic?: string }[] = [
   { id: 'truecrime', name: 'True crime', topic: 'truecrime' },
 ];
 
+/** Added in starter version 2: the port watch and scene sections, and replacements for feeds that stopped answering. */
+export const ADDED_FEEDS_V2: { url: string; title: string; section: string }[] = [
+  { url: 'https://viportlive.com/feed.xml', title: 'VIPortLive', section: 'portwatch' },
+  { url: 'https://gta6pcport.blog/rss.xml', title: 'GTA 6 PC Port Blog', section: 'portwatch' },
+  { url: 'https://news.google.com/rss/search?q=Whiplash+GTA+6+when:7d&hl=en-US&gl=US&ceid=US:en', title: 'News: Whiplash', section: 'portwatch' },
+  { url: 'https://news.google.com/rss/search?q=%22GTA+6%22+PC+port+when:2d&hl=en-US&gl=US&ceid=US:en', title: 'News: GTA 6 PC port', section: 'portwatch' },
+  { url: 'https://github.com/DexNom.atom', title: 'DexNom (Whiplash lead) on GitHub', section: 'portwatch' },
+  { url: 'https://github.com/Marvisak.atom', title: 'Marvisak (VIctory) on GitHub', section: 'portwatch' },
+  { url: 'https://github.com/codec-d.atom', title: 'codec-d (CGBJ) on GitHub', section: 'portwatch' },
+  { url: 'https://github.com/trustno1-coder/VIctory-NVIDIA/commits.atom', title: 'VIctory-NVIDIA commits', section: 'portwatch' },
+  { url: 'https://wololo.net/feed/', title: 'Wololo', section: 'scene' },
+  { url: 'https://news.google.com/rss/search?q=PS5+jailbreak+OR+Xbox+jailbreak+OR+console+homebrew+when:3d&hl=en-US&gl=US&ceid=US:en', title: 'News: console jailbreaks', section: 'scene' },
+  { url: 'https://news.google.com/rss/search?q=leak+source+code+OR+SDK+OR+GDK+when:3d&hl=en-US&gl=US&ceid=US:en', title: 'News: code & SDK leaks', section: 'scene' },
+  { url: 'https://www.bleepingcomputer.com/feed/', title: 'BleepingComputer', section: 'scene' },
+  { url: 'https://www.404media.co/rss/', title: '404 Media', section: 'scene' },
+  { url: 'https://hackaday.com/blog/feed/', title: 'Hackaday', section: 'scene' },
+  { url: 'https://insider-gaming.com/feed/', title: 'Insider Gaming', section: 'scene' },
+  { url: 'https://www.videogameschronicle.com/feed/', title: 'VGC', section: 'scene' },
+  { url: 'https://news.google.com/rss/search?q=%22local+LLM%22+OR+llama.cpp+OR+Ollama+when:3d&hl=en-US&gl=US&ceid=US:en', title: 'News: local models', section: 'local' },
+  { url: 'https://noted.lol/rss/', title: 'Noted', section: 'server' },
+  { url: 'https://news.google.com/rss/search?q=HVAC+industry+when:3d&hl=en-US&gl=US&ceid=US:en', title: 'News: HVAC industry', section: 'hvac' },
+];
+
+/** Starter feeds that stopped answering (Reddit blocks servers; the other two sites moved). Switched off once, not deleted. */
+export const RETIRED_FEEDS = [
+  'https://www.reddit.com/r/LocalLLaMA/top/.rss?t=day',
+  'https://www.reddit.com/r/selfhosted/top/.rss?t=day',
+  'https://hvacrschool.com/feed/',
+  'https://www.contractingbusiness.com/rss.xml',
+];
+
 /** Starter feeds. They show their health in Settings > Paper, where any of them can be swapped. */
 export const DEFAULT_FEEDS: { url: string; title: string; section: string }[] = [
   { url: 'https://simonwillison.net/atom/everything/', title: 'Simon Willison', section: 'ai' },
@@ -25,16 +58,12 @@ export const DEFAULT_FEEDS: { url: string; title: string; section: string }[] = 
   { url: 'https://arstechnica.com/ai/feed/', title: 'Ars Technica AI', section: 'ai' },
   { url: 'https://huggingface.co/blog/feed.xml', title: 'Hugging Face', section: 'local' },
   { url: 'https://ollama.com/blog/rss.xml', title: 'Ollama', section: 'local' },
-  { url: 'https://www.reddit.com/r/LocalLLaMA/top/.rss?t=day', title: 'r/LocalLLaMA', section: 'local' },
   { url: 'https://selfh.st/rss/', title: 'selfh.st', section: 'server' },
   { url: 'https://www.servethehome.com/feed/', title: 'ServeTheHome', section: 'server' },
-  { url: 'https://www.reddit.com/r/selfhosted/top/.rss?t=day', title: 'r/selfhosted', section: 'server' },
   { url: 'https://hnrss.org/show?points=100', title: 'Show HN', section: 'builds' },
   { url: 'https://mshibanami.github.io/GitHubTrendingRSS/daily/all.xml', title: 'GitHub Trending', section: 'builds' },
   { url: 'https://github.blog/feed/', title: 'GitHub Blog', section: 'builds' },
-  { url: 'https://hvacrschool.com/feed/', title: 'HVAC School', section: 'hvac' },
   { url: 'https://www.achrnews.com/rss/articles', title: 'ACHR News', section: 'hvac' },
-  { url: 'https://www.contractingbusiness.com/rss.xml', title: 'Contracting Business', section: 'hvac' },
   { url: 'https://www.outdoorlife.com/feed/', title: 'Outdoor Life', section: 'hunting' },
   { url: 'https://www.rokslide.com/feed/', title: 'Rokslide', section: 'hunting' },
   { url: 'https://www.fieldandstream.com/feed/', title: 'Field & Stream', section: 'hunting' },
@@ -46,19 +75,37 @@ export const DEFAULT_FEEDS: { url: string; title: string; section: string }[] = 
   { url: 'https://profootballtalk.nbcsports.com/feed/', title: 'ProFootballTalk', section: 'football' },
   { url: 'https://lawandcrime.com/feed/', title: 'Law & Crime', section: 'truecrime' },
   { url: 'https://www.crimeonline.com/feed/', title: 'Crime Online', section: 'truecrime' },
+  ...ADDED_FEEDS_V2,
 ];
 
 const FEED_STALE_MS = 3 * 3600_000;
 const FEED_BATCH = 8;
 const KEEP_DAYS = 14;
 
-export async function seedFeeds(db: Db): Promise<void> {
-  if (await kvGet(db, 'feeds:seeded')) return;
+const STARTER_VERSION = 2;
+
+async function insertFeeds(db: Db, feeds: { url: string; title: string; section: string }[]): Promise<void> {
   await db.query(
     `insert into feeds (url, title, section) select x.url, x.title, x.section
      from jsonb_to_recordset($1::jsonb) as x(url text, title text, section text) on conflict (url) do nothing`,
-    [jsonParam(DEFAULT_FEEDS)]);
-  await kvSet(db, 'feeds:seeded', true);
+    [jsonParam(feeds)]);
+}
+
+/**
+ * A new paper gets every starter feed. A paper seeded before version 2 (stored as `true`) gets only what version 2 added,
+ * and the dead starter feeds switched off, so feeds he removed himself stay removed.
+ */
+export async function seedFeeds(db: Db): Promise<void> {
+  const seeded = await kvGet<boolean | number>(db, 'feeds:seeded');
+  const version = seeded === true ? 1 : typeof seeded === 'number' ? seeded : 0;
+  if (version >= STARTER_VERSION) return;
+  if (version === 0) {
+    await insertFeeds(db, DEFAULT_FEEDS);
+  } else {
+    await insertFeeds(db, ADDED_FEEDS_V2);
+    await db.query('update feeds set enabled = false where url = any($1::text[])', [RETIRED_FEEDS]);
+  }
+  await kvSet(db, 'feeds:seeded', STARTER_VERSION);
 }
 
 export type FeedRow = { id: number; url: string; title: string; section: string; enabled: boolean; lastOk: string | null; lastError: string | null };
@@ -78,7 +125,47 @@ export async function addFeed(db: Db, url: string, section: string): Promise<boo
   return true;
 }
 
+/** GitHub activity feeds also list stars, follows and forks; only the actual work goes in the paper. */
+const GITHUB_NOISE = /\b(starred|started following|forked|made .* public)\b/i;
+const SAME_HOST_GAP_MS = 1500;
+
+class TryLater extends Error {}
+
 export type RefreshResult = { checked: number; ok: number; failed: number; added: number };
+
+async function readOneFeed(deps: Deps, feed: any, now: Date, result: RefreshResult): Promise<void> {
+  const { db } = deps;
+  result.checked += 1;
+  try {
+    const res = await deps.fetch(feed.url, {
+      signal: AbortSignal.timeout(10_000),
+      headers: { 'user-agent': 'Static/1.0 (personal feed reader)', accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' },
+    });
+    if (res.status === 429) throw new TryLater();
+    if (!res.ok) throw new Error(`answered ${res.status}`);
+    const xml = await res.text();
+    let items = parseFeed(xml, feed.url).slice(0, 30);
+    if (items.length === 0) throw new Error('no articles found');
+    if (feed.url.startsWith('https://github.com/')) items = items.filter((it) => !GITHUB_NOISE.test(it.title));
+    const source = safeText(feed.title || feedTitle(xml) || new URL(feed.url).hostname);
+    const rows = items.map((it) => ({ ...it, url: it.url.slice(0, 1000), title: it.title.slice(0, 300) }));
+    const ins = await db.query(
+      `insert into articles (feed_id, url, title, summary, image, published_at, section, source)
+       select $2, x.url, x.title, x.summary, x.image, coalesce(x."publishedAt", $5), $3, $4
+       from jsonb_to_recordset($1::jsonb) as x(url text, title text, summary text, image text, "publishedAt" timestamptz)
+       on conflict (url) do nothing returning id`,
+      [jsonParam(rows), feed.id, feed.section, source, now]);
+    result.added += ins.rows.length;
+    result.ok += 1;
+    await db.query(`update feeds set checked_at = $2, last_ok = $2, last_error = null, title = case when title = '' then $3 else title end where id = $1`, [feed.id, now, source]);
+  } catch (e) {
+    result.failed += 1;
+    // "Slow down" is not broken: leave the feed due so the next update tries it again, and don't flag it in Settings.
+    if (e instanceof TryLater) return;
+    const msg = e instanceof Error ? (e.name === 'TimeoutError' ? 'took too long' : e.message) : String(e);
+    await db.query(`update feeds set checked_at = $2, last_error = $3 where id = $1`, [feed.id, now, msg.slice(0, 200)]);
+  }
+}
 
 /** Reads the feeds that are due. One feed failing is written on that feed and the rest carry on. */
 export async function refreshFeeds(deps: Deps, opts: { force?: boolean } = {}): Promise<RefreshResult> {
@@ -89,33 +176,20 @@ export async function refreshFeeds(deps: Deps, opts: { force?: boolean } = {}): 
     `select id, url, title, section from feeds where enabled and ($1 or checked_at is null or checked_at < $2) order by id`,
     [!!opts.force, new Date(now.getTime() - FEED_STALE_MS)]);
   const result: RefreshResult = { checked: 0, ok: 0, failed: 0, added: 0 };
-  for (let i = 0; i < due.rows.length; i += FEED_BATCH) {
-    await Promise.all(due.rows.slice(i, i + FEED_BATCH).map(async (feed: any) => {
-      result.checked += 1;
-      try {
-        const res = await deps.fetch(feed.url, {
-          signal: AbortSignal.timeout(10_000),
-          headers: { 'user-agent': 'Static/1.0 (personal feed reader)', accept: 'application/rss+xml, application/atom+xml, application/xml, text/xml, */*' },
-        });
-        if (!res.ok) throw new Error(`answered ${res.status}`);
-        const xml = await res.text();
-        const items = parseFeed(xml, feed.url).slice(0, 30);
-        if (items.length === 0) throw new Error('no articles found');
-        const source = safeText(feed.title || feedTitle(xml) || new URL(feed.url).hostname);
-        const rows = items.map((it) => ({ ...it, url: it.url.slice(0, 1000), title: it.title.slice(0, 300) }));
-        const ins = await db.query(
-          `insert into articles (feed_id, url, title, summary, image, published_at, section, source)
-           select $2, x.url, x.title, x.summary, x.image, coalesce(x."publishedAt", $5), $3, $4
-           from jsonb_to_recordset($1::jsonb) as x(url text, title text, summary text, image text, "publishedAt" timestamptz)
-           on conflict (url) do nothing returning id`,
-          [jsonParam(rows), feed.id, feed.section, source, now]);
-        result.added += ins.rows.length;
-        result.ok += 1;
-        await db.query(`update feeds set checked_at = $2, last_ok = $2, last_error = null, title = case when title = '' then $3 else title end where id = $1`, [feed.id, now, source]);
-      } catch (e) {
-        result.failed += 1;
-        const msg = e instanceof Error ? (e.name === 'TimeoutError' ? 'took too long' : e.message) : String(e);
-        await db.query(`update feeds set checked_at = $2, last_error = $3 where id = $1`, [feed.id, now, msg.slice(0, 200)]);
+  // Feeds on the same site go one at a time with a short pause (Google News refuses a burst); different sites go side by side.
+  const byHost = new Map<string, any[]>();
+  for (const feed of due.rows) {
+    let host = feed.url;
+    try { host = new URL(feed.url).hostname; } catch { /* a bad link still gets its own turn and fails on its own */ }
+    if (!byHost.has(host)) byHost.set(host, []);
+    byHost.get(host)!.push(feed);
+  }
+  const hosts = [...byHost.values()];
+  for (let i = 0; i < hosts.length; i += FEED_BATCH) {
+    await Promise.all(hosts.slice(i, i + FEED_BATCH).map(async (feeds) => {
+      for (let n = 0; n < feeds.length; n++) {
+        if (n > 0) await new Promise((r) => setTimeout(r, SAME_HOST_GAP_MS));
+        await readOneFeed(deps, feeds[n], now, result);
       }
     }));
   }

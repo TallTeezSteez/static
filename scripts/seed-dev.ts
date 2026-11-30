@@ -39,7 +39,7 @@ async function main() {
     await pool.query(`insert into channels (id, title, source, subscribed, watch_count, recent_count) values ($1, $2, $3, $4, $5, $6)`,
       [chan(c), `Channel ${c}`, c < 25 ? 'sub' : 'search', c < 25, c < 30 ? 40 - c : 0, c < 30 ? 12 - Math.floor(c / 3) : 0]);
   }
-  await pool.query(`insert into kv (key, value) values ('secrets', '{"youtubeKey":"dev"}'), ('gather:uploads', $1), ('gather:search', $1), ('feeds:seeded', 'true')`, [JSON.stringify({ at: new Date(now + 86400_000).toISOString() })]);
+  await pool.query(`insert into kv (key, value) values ('secrets', '{"youtubeKey":"dev"}'), ('gather:uploads', $1), ('gather:search', $1), ('feeds:seeded', '2')`, [JSON.stringify({ at: new Date(now + 86400_000).toISOString() })]);
   await pool.query(`insert into gather_log (kind, started_at, finished_at, ok, detail) values ('uploads', now(), now(), true, '{"channels":25,"videos":160}')`);
   await pool.query(`insert into feeds (url, title, section, last_ok, checked_at) values ('https://example.com/ai', 'AI Daily', 'ai', now(), now() + interval '1 day'), ('https://example.com/hvac', 'HVAC Trade', 'hvac', now(), now() + interval '1 day'), ('https://example.com/bad', 'Broken Feed', 'tech', null, now() + interval '1 day')`);
   await pool.query(`update feeds set last_error = 'answered 404' where title = 'Broken Feed'`);
