@@ -26,7 +26,7 @@ function Byline({ a, saved, toggleSave }: { a: Article; saved: boolean; toggleSa
   );
 }
 
-function Lead({ a }: { a: Article }) {
+export function Lead({ a }: { a: Article }) {
   const s = useArticleState(a);
   return (
     <div className={`lead${s.read ? ' read' : ''}`}>
@@ -38,7 +38,7 @@ function Lead({ a }: { a: Article }) {
   );
 }
 
-function Row({ a }: { a: Article }) {
+export function Row({ a }: { a: Article }) {
   const s = useArticleState(a);
   return (
     <div className={`art${s.read ? ' read' : ''}`}>

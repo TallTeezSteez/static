@@ -88,3 +88,16 @@ export function feedTitle(xml: string): string {
     return toSummary(text(doc?.rss?.channel?.title) || text(doc?.feed?.title) || '').slice(0, 80);
   } catch { return ''; }
 }
+
+/** The picture a web page names for link previews (og:image, then twitter:image), as a full https link, or ''. */
+export function pageImage(html: string, pageUrl: string): string {
+  for (const name of ['og:image', 'og:image:url', 'twitter:image', 'twitter:image:src']) {
+    for (const tag of html.match(/<meta\b[^>]*>/gi) || []) {
+      if (!new RegExp(`(?:property|name)=["']${name}["']`, 'i').test(tag)) continue;
+      const content = /content=["']([^"']+)["']/i.exec(tag)?.[1];
+      const url = content ? absolute(content.replace(/&amp;/g, '&'), pageUrl) : '';
+      if (url.startsWith('https://')) return url;
+    }
+  }
+  return '';
+}

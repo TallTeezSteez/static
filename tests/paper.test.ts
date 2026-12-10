@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db, Deps } from '@/lib/types';
 import { parseFeed, toSummary } from '@/lib/rss';
-import { ADDED_FEEDS_V2, DEFAULT_FEEDS, RETIRED_FEEDS, SECTIONS, dropRepeats, matchesWatch, splitOutlet, buildEdition, refreshFeeds, spreadSources, type Article } from '@/lib/paper';
+import { ADDED_FEEDS_V2, ADDED_FEEDS_V3, DEFAULT_FEEDS, RETIRED_FEEDS, SECTIONS, dropRepeats, matchesWatch, splitOutlet, buildEdition, refreshFeeds, spreadSources, type Article } from '@/lib/paper';
 import { codeWords } from '@/lib/weather';
 import { upsertVideos } from '@/lib/gather';
 import { DEFAULT_TOPICS } from '@/lib/topics';
@@ -86,7 +86,7 @@ describe('the paper', () => {
     time: ['2026-11-15', '2026-11-16'], weather_code: [0, 71], temperature_2m_max: [48.4, 39.6], temperature_2m_min: [29.5, 25.1], precipitation_probability_max: [0, 70] } })];
 
   it('one broken feed is written on that feed and the others still come in', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '2')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '3')`);
     await db.query(`insert into feeds (url, title, section) values ('https://good.example/feed', 'Good', 'ai'), ('https://bad.example/feed', 'Bad', 'ai'), ('https://empty.example/feed', 'Empty', 'tech')`);
     const f = fakeFetch([
       ['good.example', () => rss([{ title: 'Fresh AI news', link: 'https://good.example/a', hours: 2 }, { title: 'More AI news', link: 'https://good.example/b', hours: 5 }])],
@@ -103,7 +103,7 @@ describe('the paper', () => {
   });
 
   it('prints a section from the last 36 hours, and falls back to the week when it has been quiet', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '2')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '3')`);
     await db.query(`insert into feeds (url, title, section) values ('https://ai.example/feed', 'AI Site', 'ai'), ('https://hunt.example/feed', 'Hunt Site', 'hunting')`);
     const f = fakeFetch([
       ['ai.example', () => rss([1, 2, 3, 100].map((h) => ({ title: `AI ${h}h`, link: `https://ai.example/${h}`, hours: h })))],
@@ -124,7 +124,7 @@ describe('the paper', () => {
   });
 
   it('takes in an article whose summary was cut through an emoji', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '2')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '3')`);
     await db.query(`insert into feeds (url, title, section) values ('https://ai.example/feed', 'AI Site', 'ai')`);
     // one long unbroken run with an emoji at character 200, which is exactly where the summary gets cut
     const f = fakeFetch([['ai.example', () => rss([{ title: 'Emoji story', link: 'https://ai.example/e', hours: 1, body: 'y'.repeat(199) + '\ud83e\udd8c' + 'z'.repeat(60) }])]]);
@@ -132,14 +132,14 @@ describe('the paper', () => {
   });
 
   it('still prints when the weather service is down', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '2')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '3')`);
     const ed = await buildEdition(makeDeps(db));
     expect(ed.weather).toBeNull();
     expect(ed.sections).toEqual([]);
   });
 
   it('saves an article, and keeps saved ones past the 14-day clean-up', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '2')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '3')`);
     await db.query(`insert into feeds (url, title, section) values ('https://ai.example/feed', 'AI Site', 'ai')`);
     const f = fakeFetch([['ai.example', () => rss([{ title: 'Keep me', link: 'https://ai.example/keep', hours: 1 }, { title: 'Drop me', link: 'https://ai.example/drop', hours: 1 }])], weatherRoute]);
     deps = makeDeps(db, { fetch: f });
@@ -160,16 +160,16 @@ describe('the paper', () => {
     deps = makeDeps(db);
     const cookie = await signIn(deps);
     const feeds = (await call(deps, 'GET', '/api/feeds', undefined, cookie)).body.feeds;
-    expect(feeds).toHaveLength(ADDED_FEEDS_V2.length + 2);
+    expect(feeds).toHaveLength(ADDED_FEEDS_V2.length + ADDED_FEEDS_V3.length + 2);
     expect(feeds.find((f: any) => f.url === RETIRED_FEEDS[0]).enabled).toBe(false);
     expect(feeds.find((f: any) => f.url === 'https://mine.example/rss').enabled).toBe(true);
     // runs once: a new feed he deletes later stays gone
     await db.query('delete from feeds where url = $1', [ADDED_FEEDS_V2[0].url]);
-    expect((await call(deps, 'GET', '/api/feeds', undefined, cookie)).body.feeds).toHaveLength(ADDED_FEEDS_V2.length + 1);
+    expect((await call(deps, 'GET', '/api/feeds', undefined, cookie)).body.feeds).toHaveLength(ADDED_FEEDS_V2.length + ADDED_FEEDS_V3.length + 1);
   });
 
   it('a feed that says "slow down" is tried again next time and not flagged as broken', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '2')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '3')`);
     await db.query(`insert into feeds (url, title, section) values ('https://busy.example/feed', 'Busy', 'scene')`);
     const slow = fakeFetch([['busy.example', () => new Response('slow down', { status: 429 })]]);
     expect(await refreshFeeds(makeDeps(db, { fetch: slow }))).toEqual({ checked: 1, ok: 0, failed: 1, added: 0 });
@@ -179,7 +179,7 @@ describe('the paper', () => {
   });
 
   it('keeps the work from GitHub activity feeds and drops stars, follows and forks', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '2')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '3')`);
     await db.query(`insert into feeds (url, title, section) values ('https://github.com/dev.atom', 'Dev', 'portwatch')`);
     const atom = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>dev</title>
       ${['dev pushed to main in dev/port', 'dev starred someone/thing', 'dev forked a/b', 'dev started following c', 'dev released v0.3 of dev/port']
@@ -211,7 +211,7 @@ describe('the paper', () => {
   });
 
   it('puts watched stories in Following, names the outlet from news searches, and tags what is new since the last visit', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '2')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '3')`);
     await db.query(`insert into feeds (url, title, section) values ('https://news.google.com/rss/search?q=x', 'News: port', 'portwatch'), ('https://ai.example/feed', 'AI Site', 'ai')`);
     const f = fakeFetch([
       ['news.google.com', () => rss([{ title: 'Whiplash ships its first GTA 6 PC build - Dexerto', link: 'https://news.google.com/a', hours: 1 }, { title: 'Port tracker roundup for the week - VGC', link: 'https://news.google.com/b', hours: 2 }])],
@@ -255,7 +255,7 @@ describe('the paper', () => {
 
 describe('the daily job', () => {
   let db: Db;
-  beforeEach(async () => { db = await testDb(); await db.query(`insert into kv (key, value) values ('feeds:seeded', '2')`); });
+  beforeEach(async () => { db = await testDb(); await db.query(`insert into kv (key, value) values ('feeds:seeded', '3')`); });
   afterAll(closeDb);
 
   it('only runs for Vercel when a secret is set', async () => {
@@ -263,7 +263,7 @@ describe('the daily job', () => {
     expect((await call(deps, 'GET', '/api/cron')).status).toBe(401);
     const res = await (await import('@/lib/api')).handle(new Request('http://localhost/api/cron', { headers: { authorization: 'Bearer s3cret' } }), deps);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ gather: { skipped: ['no-key'] }, feeds: { checked: 0, ok: 0, failed: 0, added: 0 } });
+    expect(await res.json()).toEqual({ gather: { skipped: ['no-key'] }, feeds: { checked: 0, ok: 0, failed: 0, added: 0 } , releases: { ok: false, count: 0, skipped: 'no-keys' } });
   });
 
   it('without a secret, runs at most once an hour', async () => {
