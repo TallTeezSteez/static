@@ -101,3 +101,11 @@ export function pageImage(html: string, pageUrl: string): string {
   }
   return '';
 }
+
+/** True for anything shaped like an RSS or Atom feed, even one with no articles in it right now. */
+export function isFeed(xml: string): boolean {
+  try {
+    const doc = parser.parse(xml);
+    return doc?.rss?.channel !== undefined || doc?.feed !== undefined || doc?.['rdf:RDF'] !== undefined;
+  } catch { return false; }
+}
