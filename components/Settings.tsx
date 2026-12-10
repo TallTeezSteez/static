@@ -426,8 +426,8 @@ function PaperSettings({ s, sections, save, toast }: { s: SettingsData; sections
             <h4>{sec.name}</h4>
             {mine.map((f) => (
               <div className="listrow" key={f.id}>
-                <span className={`pill ${f.lastError ? 'err' : f.lastOk ? 'ok' : ''}`} title={f.lastError || ''}>{f.lastError ? 'Not answering' : f.lastOk ? 'OK' : 'Not checked yet'}</span>
-                <span className="name" title={f.url}>{f.title || f.url}{f.lastError ? <span className="muted"> · {f.lastError}</span> : null}</span>
+                <span className={`pill ${!f.enabled ? '' : f.lastError ? 'err' : f.lastOk ? 'ok' : ''}`} title={f.lastError || ''}>{!f.enabled ? 'Off' : f.lastError ? 'Not answering' : f.lastOk ? 'OK' : 'Not checked yet'}</span>
+                <span className="name" title={f.url}>{f.title || f.url}{f.lastError ? <span className="muted"> · {f.enabled ? f.lastError : `switched off (${f.lastError})`}</span> : null}</span>
                 <label className="toggle"><input type="checkbox" checked={f.enabled} onChange={async (e) => { await post('/api/feeds', { id: f.id, enabled: e.target.checked }); load(); }} /><span /></label>
                 <button className="iconbtn small danger" aria-label={`Remove ${f.title}`} onClick={async () => { await api('DELETE', `/api/feeds?id=${f.id}`); load(); }}><Trash2 className="icon" /></button>
               </div>
