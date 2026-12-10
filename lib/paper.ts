@@ -2,10 +2,11 @@ import type { Db, Deps, Pick } from './types';
 import { jsonParam, kvGet, kvSet, safeText } from './db';
 import { loadSettings } from './settings';
 import { loadCandidates, selectPicks } from './picks';
-import { feedTitle, parseFeed } from './rss';
+import { feedTitle, pageImage, parseFeed } from './rss';
 import { getWeather, type Weather } from './weather';
 
-export const SECTIONS: { id: string; name: string; topic?: string; size?: number }[] = [
+/** Sections marked `page: 'games'` are printed on the Games page, not in the paper. */
+export const SECTIONS: { id: string; name: string; topic?: string; size?: number; page?: 'games' }[] = [
   { id: 'portwatch', name: 'GTA 6 port watch', size: 10 },
   { id: 'scene', name: 'Leaks, jailbreaks & hacks', size: 10 },
   { id: 'ai', name: 'AI', topic: 'ai' },
@@ -15,9 +16,24 @@ export const SECTIONS: { id: string; name: string; topic?: string; size?: number
   { id: 'hvac', name: 'HVAC trade', topic: 'shoptalk' },
   { id: 'hunting', name: 'Hunting', topic: 'outdoors' },
   { id: 'tech', name: 'Tech', topic: 'tech' },
-  { id: 'pcgaming', name: 'PC gaming', topic: 'pcgaming' },
   { id: 'football', name: 'Football', topic: 'football' },
   { id: 'truecrime', name: 'True crime', topic: 'truecrime' },
+  { id: 'gaming', name: 'Gaming', page: 'games', size: 12 },
+  { id: 'pcgaming', name: 'PC', page: 'games', size: 12 },
+  { id: 'xbox', name: 'Xbox', page: 'games', size: 12 },
+  { id: 'playstation', name: 'PlayStation', page: 'games', size: 12 },
+];
+
+/** Added in starter version 3: Xbox, PlayStation and all-platform gaming news for the Games page. */
+export const ADDED_FEEDS_V3: { url: string; title: string; section: string }[] = [
+  { url: 'https://news.xbox.com/en-us/feed/', title: 'Xbox Wire', section: 'xbox' },
+  { url: 'https://www.purexbox.com/feeds/latest', title: 'Pure Xbox', section: 'xbox' },
+  { url: 'https://blog.playstation.com/feed/', title: 'PlayStation Blog', section: 'playstation' },
+  { url: 'https://www.pushsquare.com/feeds/latest', title: 'Push Square', section: 'playstation' },
+  { url: 'https://www.eurogamer.net/feed', title: 'Eurogamer', section: 'gaming' },
+  { url: 'https://www.gematsu.com/feed', title: 'Gematsu', section: 'gaming' },
+  { url: 'https://www.gamespot.com/feeds/game-news/', title: 'GameSpot', section: 'gaming' },
+  { url: 'https://feeds.feedburner.com/ign/games-all', title: 'IGN', section: 'gaming' },
 ];
 
 /** Added in starter version 2: the port watch and scene sections, and replacements for feeds that stopped answering. */
@@ -76,13 +92,14 @@ export const DEFAULT_FEEDS: { url: string; title: string; section: string }[] = 
   { url: 'https://lawandcrime.com/feed/', title: 'Law & Crime', section: 'truecrime' },
   { url: 'https://www.crimeonline.com/feed/', title: 'Crime Online', section: 'truecrime' },
   ...ADDED_FEEDS_V2,
+  ...ADDED_FEEDS_V3,
 ];
 
 const FEED_STALE_MS = 3 * 3600_000;
 const FEED_BATCH = 8;
 const KEEP_DAYS = 14;
 
-const STARTER_VERSION = 2;
+const STARTER_VERSION = 3;
 
 async function insertFeeds(db: Db, feeds: { url: string; title: string; section: string }[]): Promise<void> {
   await db.query(
@@ -93,7 +110,7 @@ async function insertFeeds(db: Db, feeds: { url: string; title: string; section:
 
 /**
  * A new paper gets every starter feed. A paper seeded before version 2 (stored as `true`) gets only what version 2 added,
- * and the dead starter feeds switched off, so feeds he removed himself stay removed.
+ * and the dead starter feeds switched off, so feeds he removed himself stay removed. Version 3 added the Games page feeds.
  */
 export async function seedFeeds(db: Db): Promise<void> {
   const seeded = await kvGet<boolean | number>(db, 'feeds:seeded');
@@ -102,8 +119,11 @@ export async function seedFeeds(db: Db): Promise<void> {
   if (version === 0) {
     await insertFeeds(db, DEFAULT_FEEDS);
   } else {
-    await insertFeeds(db, ADDED_FEEDS_V2);
-    await db.query('update feeds set enabled = false where url = any($1::text[])', [RETIRED_FEEDS]);
+    if (version < 2) {
+      await insertFeeds(db, ADDED_FEEDS_V2);
+      await db.query('update feeds set enabled = false where url = any($1::text[])', [RETIRED_FEEDS]);
+    }
+    await insertFeeds(db, ADDED_FEEDS_V3);
   }
   await kvSet(db, 'feeds:seeded', STARTER_VERSION);
 }
@@ -138,6 +158,24 @@ export function splitOutlet(title: string): { title: string; outlet: string } | 
   return { title: title.slice(0, i).trim(), outlet: title.slice(i + 3).trim() };
 }
 
+const IMAGE_LOOKUPS = 4;
+
+/**
+ * New articles that came without a picture get the one their own page names for link previews.
+ * Only the newest few per feed, once, and a page that is slow or says no is simply skipped.
+ */
+async function fillImages(deps: Deps, added: { id: number; url: string; image: string }[]): Promise<void> {
+  const bare = added.filter((a) => !a.image).slice(0, IMAGE_LOOKUPS);
+  await Promise.all(bare.map(async (a) => {
+    try {
+      const res = await deps.fetch(a.url, { signal: AbortSignal.timeout(5_000), headers: { 'user-agent': 'Static/1.0 (personal feed reader)', accept: 'text/html' } });
+      if (!res.ok) return;
+      const image = pageImage((await res.text()).slice(0, 300_000), a.url);
+      if (image) await deps.db.query('update articles set image = $2 where id = $1', [a.id, image.slice(0, 1000)]);
+    } catch { /* no picture is fine */ }
+  }));
+}
+
 export type RefreshResult = { checked: number; ok: number; failed: number; added: number };
 
 async function readOneFeed(deps: Deps, feed: any, now: Date, result: RefreshResult): Promise<void> {
@@ -158,15 +196,17 @@ async function readOneFeed(deps: Deps, feed: any, now: Date, result: RefreshResu
     const fromNewsSearch = feed.url.startsWith('https://news.google.com/');
     const rows = items.map((it) => {
       const split = fromNewsSearch ? splitOutlet(it.title) : null;
-      return { ...it, url: it.url.slice(0, 1000), title: (split ? split.title : it.title).slice(0, 300), source: split ? safeText(split.outlet).slice(0, 80) : '' };
+      // A news search's "summary" is only the headline and outlet again, so it is left out.
+      return { ...it, summary: fromNewsSearch ? '' : it.summary, url: it.url.slice(0, 1000), title: (split ? split.title : it.title).slice(0, 300), source: split ? safeText(split.outlet).slice(0, 80) : '' };
     });
     const ins = await db.query(
       `insert into articles (feed_id, url, title, summary, image, published_at, section, source, fetched_at)
        select $2, x.url, x.title, x.summary, x.image, coalesce(x."publishedAt", $5), $3, coalesce(nullif(x.source, ''), $4), $5
        from jsonb_to_recordset($1::jsonb) as x(url text, title text, summary text, image text, "publishedAt" timestamptz, source text)
-       on conflict (url) do nothing returning id`,
+       on conflict (url) do nothing returning id, url, image`,
       [jsonParam(rows), feed.id, feed.section, source, now]);
     result.added += ins.rows.length;
+    if (!fromNewsSearch && !feed.url.startsWith('https://github.com/')) await fillImages(deps, ins.rows);
     result.ok += 1;
     await db.query(`update feeds set checked_at = $2, last_ok = $2, last_error = null, title = case when title = '' then $3 else title end where id = $1`, [feed.id, now, source]);
   } catch (e) {
@@ -218,7 +258,7 @@ export type Edition = {
   feedProblems: number;
 };
 
-function toArticle(a: any, since: Date | null = null): Article {
+export function toArticle(a: any, since: Date | null = null): Article {
   return {
     id: a.id, url: a.url, title: a.title, summary: a.summary, image: a.image,
     publishedAt: a.published_at ? new Date(a.published_at).toISOString() : null,
@@ -278,6 +318,12 @@ export function spreadSources(articles: Article[], max: number): Article[] {
   return out;
 }
 
+/** The big story at the top of a section should have a picture: the newest one that does moves to the front. */
+export function leadWithPhoto(articles: Article[]): Article[] {
+  const i = articles.findIndex((a) => a.image);
+  return i <= 0 ? articles : [articles[i], ...articles.slice(0, i), ...articles.slice(i + 1)];
+}
+
 /** Today's paper: stories matching his watch words up top, then each section's newest articles (last 36 hours, or the last week when it's been quiet) plus two videos. */
 export async function buildEdition(deps: Deps, opts: { visit?: boolean } = {}): Promise<Edition> {
   const { db } = deps;
@@ -288,7 +334,7 @@ export async function buildEdition(deps: Deps, opts: { visit?: boolean } = {}): 
     `select * from articles where coalesce(published_at, fetched_at) > $1 order by coalesce(published_at, fetched_at) desc limit 1500`,
     [new Date(now.getTime() - 7 * 86400_000)]);
   const everything = dropRepeats(recent.rows.map((r) => toArticle(r, since)));
-  const following = settings.watchWords.length ? everything.filter((a) => matchesWatch(a.title, settings.watchWords)).slice(0, 8) : [];
+  const following = leadWithPhoto(settings.watchWords.length ? everything.filter((a) => matchesWatch(a.title, settings.watchWords)).slice(0, 8) : []);
   const inFollowing = new Set(following.map((a) => a.id));
   const all = everything.filter((a) => !inFollowing.has(a.id));
   const dayAndHalf = now.getTime() - 36 * 3600_000;
@@ -296,9 +342,10 @@ export async function buildEdition(deps: Deps, opts: { visit?: boolean } = {}): 
   const used = new Set<string>();
   const sections: Edition['sections'] = [];
   for (const sec of SECTIONS) {
+    if (sec.page) continue;
     const mine = all.filter((a) => a.section === sec.id);
     const fresh = mine.filter((a) => a.publishedAt && Date.parse(a.publishedAt) > dayAndHalf);
-    const articles = spreadSources(fresh.length >= 3 ? fresh : mine, sec.size ?? 6);
+    const articles = leadWithPhoto(spreadSources(fresh.length >= 3 ? fresh : mine, sec.size ?? 6));
     let videos: Pick[] = [];
     if (sec.topic) {
       videos = selectPicks(candidates, { shelf: sec.topic, n: 2, exclude: [...used] }, settings, now, deps.rng).picks;

@@ -2,6 +2,7 @@ import type { Deps, TimeBucket } from './types';
 import { COOKIE, checkPassword, checkSession, createSession, dropSession, hasPassword, readCookie, sessionCookie, setPassword } from './auth';
 import { jsonParam, kvGet, kvSet } from './db';
 import { applyEvent, getLibrary } from './events';
+import { buildGames, refreshReleases } from './games';
 import { pruneCatalog, runGather } from './gather';
 import { getLive } from './live';
 import { getNfl } from './nfl';
@@ -62,8 +63,9 @@ const PUBLIC: Record<string, Handler> = {
     await kvSet(c.db, 'cron:last', { at: c.now().toISOString() });
     const gather = await runGather(c, { force: true });
     const feeds = await refreshFeeds(c, { force: true });
+    const releases = await refreshReleases(c, { force: true });
     await pruneCatalog(c.db, c.now());
-    return json({ gather, feeds });
+    return json({ gather, feeds, releases });
   },
 };
 
@@ -228,6 +230,14 @@ const PRIVATE: Record<string, Handler> = {
   'GET /api/nfl': async (c) => json(await getNfl(c)),
 
   'GET /api/paper': async (c) => json(await buildEdition(c, { visit: true })),
+
+  // Opening the Games page also tops up the release dates when they are more than half a day old.
+  'GET /api/games': async (c) => {
+    await refreshReleases(c);
+    return json(await buildGames(c));
+  },
+
+  'POST /api/games/refresh': async (c) => json({ releases: await refreshReleases(c, { force: true }), feeds: await refreshFeeds(c, { force: true }) }),
 
   'POST /api/article': async (c) => {
     const id = Number(c.body?.id);

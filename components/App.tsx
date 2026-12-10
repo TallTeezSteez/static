@@ -1,10 +1,11 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Library as LibraryIcon, Newspaper, PlayCircle, Radio, Settings as Gear, Trophy } from 'lucide-react';
+import { Gamepad2, Library as LibraryIcon, Newspaper, PlayCircle, Radio, Settings as Gear, Trophy } from 'lucide-react';
 import { installDialogKeys } from '@/theme/dialog-keys.js';
 import { get, post, type Pick, type SettingsBundle } from './api';
 import { NoDatabase, SignIn } from './Gate';
 import Football from './Football';
+import Games from './Games';
 import Library from './Library';
 import Live from './Live';
 import Paper from './Paper';
@@ -19,6 +20,7 @@ const TABS = [
   { id: 'live', name: 'Live', Icon: Radio },
   { id: 'football', name: 'Football', Icon: Trophy },
   { id: 'paper', name: 'Paper', Icon: Newspaper },
+  { id: 'games', name: 'Games', Icon: Gamepad2 },
   { id: 'library', name: 'Library', Icon: LibraryIcon },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -138,6 +140,7 @@ export default function App() {
         {tab === 'live' && <Live playLive={(n) => { setNow(n); mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }} openSettings={openSettings} tz={settings.tz} />}
         {tab === 'football' && <Football nflLink={settings.nflLink} tz={settings.tz} />}
         {tab === 'paper' && <Paper actions={actions} openSettings={openSettings} tz={settings.tz} />}
+        {tab === 'games' && <Games toast={toast} openSettings={openSettings} />}
         {tab === 'library' && <Library actions={actions} />}
         <div className="phonenav phone-only">
           <nav className="bottomnav">

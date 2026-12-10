@@ -6,6 +6,7 @@ export type { Library } from '@/lib/events';
 export type { LiveData, LiveItem, ShowSlot } from '@/lib/live';
 export type { Game, NflData } from '@/lib/nfl';
 export type { Edition, Article, FeedRow } from '@/lib/paper';
+export type { GamesPage, Release, PlatformId } from '@/lib/games';
 
 export class ApiError extends Error {
   status: number;

@@ -1,5 +1,5 @@
 export const TABLES = [
-  'kv', 'sessions', 'channels', 'videos', 'seen', 'vstate', 'twitch_channels', 'feeds', 'articles', 'gather_log',
+  'kv', 'sessions', 'channels', 'videos', 'seen', 'vstate', 'twitch_channels', 'feeds', 'articles', 'gather_log', 'releases',
 ];
 
 export const SCHEMA = `
@@ -45,4 +45,8 @@ alter table channels add column if not exists topic text;
 create table if not exists gather_log (
   id serial primary key, kind text not null, started_at timestamptz not null, finished_at timestamptz,
   ok boolean, detail jsonb);
+create table if not exists releases (
+  game_id int not null, day text not null, name text not null, url text not null default '', cover text not null default '',
+  hypes int not null default 0, platforms text[] not null default '{}', label text not null default '', exact boolean not null default true,
+  fetched_at timestamptz not null default now(), primary key (game_id, day));
 `;

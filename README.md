@@ -6,6 +6,7 @@ Wyatt's own picker, live guide, football board and daily paper. One private page
 - **Live:** who's live on YouTube and Twitch, plus the week of regular shows.
 - **Football:** live scores, red-zone games lit up, one click to the game on YouTube.
 - **Paper:** a daily front page from RSS feeds, with videos mixed in and the weather.
+- **Games:** what's coming out on PC, Xbox and PlayStation (list or calendar, from IGDB on the Twitch keys) and gaming news by platform.
 
 ## How it's put together
 
