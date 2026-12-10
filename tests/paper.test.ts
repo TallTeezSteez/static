@@ -66,10 +66,10 @@ describe('the paper', () => {
   beforeEach(async () => { db = await testDb(); });
   afterAll(closeDb);
 
-  const art = (over: Partial<Article>): Article => ({ id: 1, url: 'u', title: 't', summary: '', image: '', publishedAt: NOW.toISOString(), section: 'ai', source: 'A', saved: false, read: false, isNew: false, ...over });
+  const art = (over: Partial<Article>): Article => ({ id: 1, feedId: 1, url: 'u', title: 't', summary: '', image: '', publishedAt: NOW.toISOString(), section: 'ai', source: 'A', saved: false, read: false, isNew: false, ...over });
 
   it('starts with a feed for every section', () => {
-    for (const s of SECTIONS) expect(DEFAULT_FEEDS.some((f) => f.section === s.id)).toBe(true);
+    for (const s of SECTIONS.filter((x) => x.page !== 'reader')) expect(DEFAULT_FEEDS.some((f) => f.section === s.id)).toBe(true);
     expect(new Set(DEFAULT_FEEDS.map((f) => f.url)).size).toBe(DEFAULT_FEEDS.length);
     expect(DEFAULT_FEEDS.every((f) => f.url.startsWith('https://'))).toBe(true);
   });

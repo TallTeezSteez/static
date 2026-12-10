@@ -5,8 +5,8 @@ import { loadCandidates, selectPicks } from './picks';
 import { feedTitle, isFeed, pageImage, parseFeed } from './rss';
 import { getWeather, type Weather } from './weather';
 
-/** Sections marked `page: 'games'` are printed on the Games page, not in the paper. */
-export const SECTIONS: { id: string; name: string; topic?: string; size?: number; page?: 'games' }[] = [
+/** Sections with a `page` stay out of the paper: 'games' ones print on the Games page, 'reader' ones only show in the Reader. */
+export const SECTIONS: { id: string; name: string; topic?: string; size?: number; page?: 'games' | 'reader' }[] = [
   { id: 'portwatch', name: 'GTA 6 port watch', size: 10 },
   { id: 'scene', name: 'Leaks, jailbreaks & hacks', size: 10 },
   { id: 'ai', name: 'AI', topic: 'ai' },
@@ -22,6 +22,7 @@ export const SECTIONS: { id: string; name: string; topic?: string; size?: number
   { id: 'pcgaming', name: 'PC', page: 'games', size: 12 },
   { id: 'xbox', name: 'Xbox', page: 'games', size: 12 },
   { id: 'playstation', name: 'PlayStation', page: 'games', size: 12 },
+  { id: 'reader', name: 'Reader only', page: 'reader' },
 ];
 
 /** Added in starter version 3: Xbox, PlayStation and all-platform gaming news for the Games page. */
@@ -222,6 +223,15 @@ async function readOneFeed(deps: Deps, feed: any, now: Date, result: RefreshResu
   }
 }
 
+/** Reads one saved feed right now (used when he has just subscribed to it). Returns how many articles came in. */
+export async function readFeedNow(deps: Deps, url: string): Promise<number> {
+  const r = await deps.db.query<any>('select id, url, title, section from feeds where url = $1', [url.slice(0, 500)]);
+  if (!r.rows[0]) return 0;
+  const result: RefreshResult = { checked: 0, ok: 0, failed: 0, added: 0 };
+  await readOneFeed(deps, r.rows[0], deps.now(), result);
+  return result.added;
+}
+
 /** Reads the feeds that are due. One feed failing is written on that feed and the rest carry on. */
 export async function refreshFeeds(deps: Deps, opts: { force?: boolean } = {}): Promise<RefreshResult> {
   const { db } = deps;
@@ -252,7 +262,7 @@ export async function refreshFeeds(deps: Deps, opts: { force?: boolean } = {}): 
   return result;
 }
 
-export type Article = { id: number; url: string; title: string; summary: string; image: string; publishedAt: string | null; section: string; source: string; saved: boolean; read: boolean; isNew: boolean };
+export type Article = { id: number; feedId: number; url: string; title: string; summary: string; image: string; publishedAt: string | null; section: string; source: string; saved: boolean; read: boolean; isNew: boolean };
 export type Edition = {
   date: string;
   weather: Weather | null;
@@ -264,7 +274,7 @@ export type Edition = {
 
 export function toArticle(a: any, since: Date | null = null): Article {
   return {
-    id: a.id, url: a.url, title: a.title, summary: a.summary, image: a.image,
+    id: a.id, feedId: a.feed_id, url: a.url, title: a.title, summary: a.summary, image: a.image,
     publishedAt: a.published_at ? new Date(a.published_at).toISOString() : null,
     section: a.section, source: a.source, saved: a.saved, read: a.read,
     isNew: !!since && !a.read && new Date(a.fetched_at) > since,
