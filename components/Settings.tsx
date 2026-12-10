@@ -397,7 +397,7 @@ function PaperSettings({ s, sections, save, toast }: { s: SettingsData; sections
   return (
     <>
       <h3>Paper</h3>
-      <div className="field">
+      <div className="field wrapok">
         <label>Weather for <div className="hint">Place name, then latitude and longitude.</div></label>
         <span className="inline" style={{ flexWrap: 'nowrap' }}>
           <input type="text" style={{ width: 150 }} value={loc.name} onChange={(e) => setLoc({ ...loc, name: e.target.value })} onBlur={saveLoc} />
