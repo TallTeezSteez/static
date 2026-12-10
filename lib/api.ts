@@ -8,6 +8,7 @@ import { getLive } from './live';
 import { getNfl } from './nfl';
 import { SECTIONS, addFeed, buildEdition, listFeeds, refreshFeeds } from './paper';
 import { getHome, getPicks } from './picks';
+import { markAllRead, readerArticles, readerIndex, subscribe } from './reader';
 import { loadSecrets, loadSettings, saveSecrets, saveSettings, secretFlags } from './settings';
 import { cleanLogin, followsAuthUrl, importFollows, listTwitchChannels } from './twitch';
 import { QuotaError, YouTube } from './youtube';
@@ -245,6 +246,27 @@ const PRIVATE: Record<string, Handler> = {
     if (typeof c.body.saved === 'boolean') await c.db.query('update articles set saved = $2 where id = $1', [id, c.body.saved]);
     if (typeof c.body.read === 'boolean') await c.db.query('update articles set read = $2 where id = $1', [id, c.body.read]);
     return json({ ok: true });
+  },
+
+  'GET /api/reader': async (c) => json(await readerIndex(c.db)),
+
+  'GET /api/reader/articles': async (c) => {
+    const p = c.url.searchParams;
+    const f = p.get('feed') || 'all';
+    const feed = f === 'all' || f === 'saved' ? f : Number(f);
+    if (typeof feed === 'number' && !Number.isInteger(feed)) return bad('Which feed?');
+    return json(await readerArticles(c.db, { feed, unreadOnly: p.get('unread') === '1', offset: Number(p.get('offset')) || 0 }));
+  },
+
+  'POST /api/reader/read': async (c) => {
+    const feed = c.body?.feed === 'all' ? 'all' : Number(c.body?.feed);
+    if (feed !== 'all' && !Number.isInteger(feed)) return bad('Which feed?');
+    return json({ ok: true, marked: await markAllRead(c.db, feed) });
+  },
+
+  'POST /api/reader/subscribe': async (c) => {
+    const r = await subscribe(c, String(c.body?.url || ''), String(c.body?.section || 'reader'));
+    return r.ok ? json(r) : bad(r.message);
   },
 
   'GET /api/feeds': async (c) => json({ feeds: await listFeeds(c.db), sections: SECTIONS }),

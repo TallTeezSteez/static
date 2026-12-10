@@ -6,7 +6,7 @@ import { PickCard, type PickActions } from './PickCard';
 
 type Props = { actions: PickActions; openSettings: (section: string) => void; tz: string };
 
-function useArticleState(article: Article) {
+export function useArticleState(article: Article) {
   const [saved, setSaved] = useState(article.saved);
   const [read, setRead] = useState(article.read);
   const toggleSave = () => { post('/api/article', { id: article.id, saved: !saved }).catch(() => undefined); setSaved(!saved); };
@@ -14,7 +14,7 @@ function useArticleState(article: Article) {
   return { saved, read, toggleSave, markRead };
 }
 
-function Byline({ a, saved, toggleSave }: { a: Article; saved: boolean; toggleSave: () => void }) {
+export function Byline({ a, saved, toggleSave }: { a: Article; saved: boolean; toggleSave: () => void }) {
   return (
     <div className="byline">
       {a.isNew && <span className="pill ok">New</span>}

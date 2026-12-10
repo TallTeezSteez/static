@@ -109,3 +109,14 @@ export function isFeed(xml: string): boolean {
     return doc?.rss?.channel !== undefined || doc?.feed !== undefined || doc?.['rdf:RDF'] !== undefined;
   } catch { return false; }
 }
+
+/** The feed a web page points to in its <head> (RSS or Atom), as a full link, or ''. */
+export function feedLink(html: string, pageUrl: string): string {
+  for (const tag of html.match(/<link\b[^>]*>/gi) || []) {
+    if (!/rel=["']?alternate/i.test(tag) || !/type=["']application\/(rss|atom)\+xml/i.test(tag)) continue;
+    const href = /href=["']([^"']+)["']/i.exec(tag)?.[1];
+    const url = href ? absolute(href.replace(/&amp;/g, '&'), pageUrl) : '';
+    if (url) return url;
+  }
+  return '';
+}
