@@ -1,6 +1,6 @@
 import { XMLParser } from 'fast-xml-parser';
 
-export type FeedItem = { url: string; title: string; summary: string; image: string; publishedAt: string | null };
+export type FeedItem = { url: string; title: string; summary: string; image: string; publishedAt: string | null; source?: string };
 
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '@_', textNodeName: '#text', trimValues: true, processEntities: true, htmlEntities: true });
 const SUMMARY_MAX = 240;
@@ -56,22 +56,45 @@ function mediaUrl(node: any): string {
   return group ? mediaUrl(group) : '';
 }
 
+/** Bing's news search wraps each article link in its own redirect; the real address is in the `url` part. */
+export function unwrapBing(link: string): string {
+  try {
+    const u = new URL(link.trim());
+    if (/(^|\.)bing\.com$/.test(u.hostname) && u.pathname.toLowerCase() === '/news/apiclick.aspx') return u.searchParams.get('url') || link;
+  } catch { /* not a link; the caller drops it */ }
+  return link;
+}
+
+/** Bing's news search gives a small picture link; this asks for it at a size that suits a lead story, over https. */
+function bingImage(v: string): string {
+  try {
+    const u = new URL(v.trim());
+    if (!/(^|\.)bing\.com$/.test(u.hostname) || !u.searchParams.get('id')) return '';
+    u.protocol = 'https:';
+    u.searchParams.set('w', '640'); u.searchParams.set('h', '360'); u.searchParams.set('c', '14');
+    return u.toString();
+  } catch { return ''; }
+}
+
 /** Reads an RSS 2.0 or Atom feed. Items without a title or a web link are dropped; a broken feed gives []. */
 export function parseFeed(xml: string, feedUrl: string): FeedItem[] {
   let doc: any;
   try { doc = parser.parse(xml); } catch { return []; }
   const out: FeedItem[] = [];
-  const push = (title: string, link: string, body: string, image: string, date: string) => {
+  const push = (title: string, link: string, body: string, image: string, date: string, source = '') => {
     const url = absolute(link, feedUrl);
     const cleanTitle = toSummary(title);
     if (!url || !cleanTitle) return;
-    out.push({ url, title: cleanTitle, summary: toSummary(body), image: absolute(image || firstImage(body), feedUrl), publishedAt: toIso(date) });
+    const item: FeedItem = { url, title: cleanTitle, summary: toSummary(body), image: absolute(image || firstImage(body), feedUrl), publishedAt: toIso(date) };
+    if (source) item.source = toSummary(source).slice(0, 80);
+    out.push(item);
   };
 
   const rssItems = arr(doc?.rss?.channel?.item).concat(arr(doc?.['rdf:RDF']?.item));
   for (const it of rssItems) {
     const body = text(it.description) || text(it['content:encoded']);
-    push(text(it.title), text(it.link) || text(it.guid), body, mediaUrl(it) || firstImage(text(it['content:encoded'])), text(it.pubDate) || text(it['dc:date']));
+    push(text(it.title), unwrapBing(text(it.link) || text(it.guid)), body, mediaUrl(it) || bingImage(text(it['News:Image'])) || firstImage(text(it['content:encoded'])),
+      text(it.pubDate) || text(it['dc:date']), text(it['News:Source']));
   }
   for (const e of arr(doc?.feed?.entry)) {
     const links = arr(e.link);

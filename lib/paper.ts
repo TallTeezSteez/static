@@ -67,6 +67,20 @@ export const RETIRED_FEEDS = [
   'https://www.contractingbusiness.com/rss.xml',
 ];
 
+/**
+ * Added in starter version 5: the same news searches through Bing. Unlike Google's, they come with a picture and the
+ * article's real address. Google's stay on; a story found by both is printed once, with the picture.
+ */
+const bing = (q: string) => `https://www.bing.com/news/search?q=${encodeURIComponent(q).replace(/%20/g, '+')}&format=rss`;
+export const ADDED_FEEDS_V5: { url: string; title: string; section: string }[] = [
+  { url: bing('GTA 6 PC port'), title: 'News with photos: GTA 6 PC port', section: 'portwatch' },
+  { url: bing('Whiplash GTA 6'), title: 'News with photos: Whiplash', section: 'portwatch' },
+  { url: bing('PS5 jailbreak OR Xbox jailbreak OR console homebrew'), title: 'News with photos: console jailbreaks', section: 'scene' },
+  { url: bing('source code leak OR SDK leak'), title: 'News with photos: code & SDK leaks', section: 'scene' },
+  { url: bing('local LLM OR llama.cpp OR Ollama'), title: 'News with photos: local models', section: 'local' },
+  { url: bing('HVAC industry'), title: 'News with photos: HVAC industry', section: 'hvac' },
+];
+
 /** Switched off in starter version 4: GitHub took the VIctory-NVIDIA repo down (it answers 451, "unavailable for legal reasons"). */
 export const RETIRED_FEEDS_V4 = ['https://github.com/trustno1-coder/VIctory-NVIDIA/commits.atom'];
 
@@ -96,13 +110,14 @@ export const DEFAULT_FEEDS: { url: string; title: string; section: string }[] = 
   { url: 'https://www.crimeonline.com/feed/', title: 'Crime Online', section: 'truecrime' },
   ...ADDED_FEEDS_V2,
   ...ADDED_FEEDS_V3,
+  ...ADDED_FEEDS_V5,
 ];
 
 const FEED_STALE_MS = 3 * 3600_000;
 const FEED_BATCH = 8;
 const KEEP_DAYS = 14;
 
-const STARTER_VERSION = 4;
+const STARTER_VERSION = 5;
 
 async function insertFeeds(db: Db, feeds: { url: string; title: string; section: string }[]): Promise<void> {
   await db.query(
@@ -127,7 +142,8 @@ export async function seedFeeds(db: Db): Promise<void> {
       await db.query('update feeds set enabled = false where url = any($1::text[])', [RETIRED_FEEDS]);
     }
     if (version < 3) await insertFeeds(db, ADDED_FEEDS_V3);
-    await db.query('update feeds set enabled = false where url = any($1::text[])', [RETIRED_FEEDS_V4]);
+    if (version < 4) await db.query('update feeds set enabled = false where url = any($1::text[])', [RETIRED_FEEDS_V4]);
+    await insertFeeds(db, ADDED_FEEDS_V5);
   }
   await kvSet(db, 'feeds:seeded', STARTER_VERSION);
 }
@@ -163,14 +179,11 @@ export function splitOutlet(title: string): { title: string; outlet: string } | 
 }
 
 const IMAGE_LOOKUPS = 4;
+const IMAGE_CATCHUP = 12;
+const NO_PAGE_PICTURE = ['https://news.google.com/%', 'https://github.com/%'];
 
-/**
- * New articles that came without a picture get the one their own page names for link previews.
- * Only the newest few per feed, once, and a page that is slow or says no is simply skipped.
- */
-async function fillImages(deps: Deps, added: { id: number; url: string; image: string }[]): Promise<void> {
-  const bare = added.filter((a) => !a.image).slice(0, IMAGE_LOOKUPS);
-  await Promise.all(bare.map(async (a) => {
+async function lookUpImages(deps: Deps, articles: { id: number; url: string }[]): Promise<void> {
+  await Promise.all(articles.map(async (a) => {
     try {
       const res = await deps.fetch(a.url, { signal: AbortSignal.timeout(5_000), headers: { 'user-agent': 'Static/1.0 (personal feed reader)', accept: 'text/html' } });
       if (!res.ok) return;
@@ -178,6 +191,31 @@ async function fillImages(deps: Deps, added: { id: number; url: string; image: s
       if (image) await deps.db.query('update articles set image = $2 where id = $1', [a.id, image.slice(0, 1000)]);
     } catch { /* no picture is fine */ }
   }));
+}
+
+/**
+ * New articles that came without a picture get the one their own page names for link previews.
+ * Only the newest few per feed, and a page that is slow or says no is simply skipped.
+ */
+async function fillImages(deps: Deps, added: { id: number; url: string; image: string }[]): Promise<void> {
+  await lookUpImages(deps, added.filter((a) => !a.image).slice(0, IMAGE_LOOKUPS));
+}
+
+/**
+ * Catches up recent articles that still have no picture (ones from before pictures were looked up, or past a feed's
+ * first few). A dozen per update, newest first, and each article is only ever tried once.
+ */
+export async function catchUpImages(deps: Deps): Promise<number> {
+  const { db } = deps;
+  const tried = (await kvGet<number[]>(db, 'images:tried')) || [];
+  const r = await db.query<any>(
+    `select id, url from articles where image = '' and url not like all($1::text[]) and not (id = any($2::int[]))
+       and coalesce(published_at, fetched_at) > $3 order by coalesce(published_at, fetched_at) desc limit $4`,
+    [NO_PAGE_PICTURE, tried, new Date(deps.now().getTime() - 3 * 86400_000), IMAGE_CATCHUP]);
+  if (r.rows.length === 0) return 0;
+  await lookUpImages(deps, r.rows);
+  await kvSet(db, 'images:tried', [...tried, ...r.rows.map((x) => x.id)].slice(-600));
+  return r.rows.length;
 }
 
 export type RefreshResult = { checked: number; ok: number; failed: number; added: number };
@@ -197,12 +235,15 @@ async function readOneFeed(deps: Deps, feed: any, now: Date, result: RefreshResu
     // A real feed with nothing in it (a GitHub account that has been quiet) is fine. A page that isn't a feed is not.
     if (items.length === 0 && !isFeed(xml)) throw new Error('no articles found');
     if (feed.url.startsWith('https://github.com/')) items = items.filter((it) => !GITHUB_NOISE.test(it.title));
+    // News searches hand back old stories too; anything past the clean-up age would only be deleted again.
+    const oldest = now.getTime() - KEEP_DAYS * 86400_000;
+    items = items.filter((it) => !it.publishedAt || Date.parse(it.publishedAt) > oldest);
     const source = safeText(feed.title || feedTitle(xml) || new URL(feed.url).hostname);
     const fromNewsSearch = feed.url.startsWith('https://news.google.com/');
     const rows = items.map((it) => {
       const split = fromNewsSearch ? splitOutlet(it.title) : null;
       // A news search's "summary" is only the headline and outlet again, so it is left out.
-      return { ...it, summary: fromNewsSearch ? '' : it.summary, url: it.url.slice(0, 1000), title: (split ? split.title : it.title).slice(0, 300), source: split ? safeText(split.outlet).slice(0, 80) : '' };
+      return { ...it, summary: fromNewsSearch ? '' : it.summary, url: it.url.slice(0, 1000), title: (split ? split.title : it.title).slice(0, 300), source: safeText(it.source || (split ? split.outlet : '')).slice(0, 80) };
     });
     const ins = await db.query(
       `insert into articles (feed_id, url, title, summary, image, published_at, section, source, fetched_at)
@@ -258,6 +299,7 @@ export async function refreshFeeds(deps: Deps, opts: { force?: boolean } = {}): 
       }
     }));
   }
+  if (due.rows.length > 0) await catchUpImages(deps);
   await db.query(`delete from articles where not saved and coalesce(published_at, fetched_at) < $1`, [new Date(now.getTime() - KEEP_DAYS * 86400_000)]);
   return result;
 }
@@ -281,17 +323,22 @@ export function toArticle(a: any, since: Date | null = null): Article {
   };
 }
 
-/** The same story from two places (a site's own feed and a news search) is kept once. */
+/** The same story from two places (a site's own feed and a news search) is kept once, and keeps a picture if either copy had one. */
 export function headlineKey(title: string): string {
   return title.toLowerCase().replace(/&[a-z]+;/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 70);
 }
 
 export function dropRepeats(articles: Article[]): Article[] {
-  const seen = new Set<string>();
+  const kept = new Map<string, Article>();
   return articles.filter((a) => {
     const key = headlineKey(a.title);
-    if (!key || seen.has(key) || seen.has(a.url)) return false;
-    seen.add(key); seen.add(a.url);
+    const first = (key && kept.get(key)) || kept.get(a.url);
+    if (!key || first) {
+      // the copy that is dropped may be the one that came with a picture
+      if (first && !first.image && a.image) first.image = a.image;
+      return false;
+    }
+    kept.set(key, a); kept.set(a.url, a);
     return true;
   });
 }
