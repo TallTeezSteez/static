@@ -2,7 +2,7 @@ import type { Db, Deps, Pick } from './types';
 import { jsonParam, kvGet, kvSet, safeText } from './db';
 import { loadSettings } from './settings';
 import { loadCandidates, selectPicks } from './picks';
-import { feedTitle, pageImage, parseFeed } from './rss';
+import { feedTitle, isFeed, pageImage, parseFeed } from './rss';
 import { getWeather, type Weather } from './weather';
 
 /** Sections marked `page: 'games'` are printed on the Games page, not in the paper. */
@@ -45,7 +45,6 @@ export const ADDED_FEEDS_V2: { url: string; title: string; section: string }[] =
   { url: 'https://github.com/DexNom.atom', title: 'DexNom (Whiplash lead) on GitHub', section: 'portwatch' },
   { url: 'https://github.com/Marvisak.atom', title: 'Marvisak (VIctory) on GitHub', section: 'portwatch' },
   { url: 'https://github.com/codec-d.atom', title: 'codec-d (CGBJ) on GitHub', section: 'portwatch' },
-  { url: 'https://github.com/trustno1-coder/VIctory-NVIDIA/commits.atom', title: 'VIctory-NVIDIA commits', section: 'portwatch' },
   { url: 'https://wololo.net/feed/', title: 'Wololo', section: 'scene' },
   { url: 'https://news.google.com/rss/search?q=PS5+jailbreak+OR+Xbox+jailbreak+OR+console+homebrew+when:3d&hl=en-US&gl=US&ceid=US:en', title: 'News: console jailbreaks', section: 'scene' },
   { url: 'https://news.google.com/rss/search?q=leak+source+code+OR+SDK+OR+GDK+when:3d&hl=en-US&gl=US&ceid=US:en', title: 'News: code & SDK leaks', section: 'scene' },
@@ -66,6 +65,9 @@ export const RETIRED_FEEDS = [
   'https://hvacrschool.com/feed/',
   'https://www.contractingbusiness.com/rss.xml',
 ];
+
+/** Switched off in starter version 4: GitHub took the VIctory-NVIDIA repo down (it answers 451, "unavailable for legal reasons"). */
+export const RETIRED_FEEDS_V4 = ['https://github.com/trustno1-coder/VIctory-NVIDIA/commits.atom'];
 
 /** Starter feeds. They show their health in Settings > Paper, where any of them can be swapped. */
 export const DEFAULT_FEEDS: { url: string; title: string; section: string }[] = [
@@ -99,7 +101,7 @@ const FEED_STALE_MS = 3 * 3600_000;
 const FEED_BATCH = 8;
 const KEEP_DAYS = 14;
 
-const STARTER_VERSION = 3;
+const STARTER_VERSION = 4;
 
 async function insertFeeds(db: Db, feeds: { url: string; title: string; section: string }[]): Promise<void> {
   await db.query(
@@ -123,7 +125,8 @@ export async function seedFeeds(db: Db): Promise<void> {
       await insertFeeds(db, ADDED_FEEDS_V2);
       await db.query('update feeds set enabled = false where url = any($1::text[])', [RETIRED_FEEDS]);
     }
-    await insertFeeds(db, ADDED_FEEDS_V3);
+    if (version < 3) await insertFeeds(db, ADDED_FEEDS_V3);
+    await db.query('update feeds set enabled = false where url = any($1::text[])', [RETIRED_FEEDS_V4]);
   }
   await kvSet(db, 'feeds:seeded', STARTER_VERSION);
 }
@@ -190,7 +193,8 @@ async function readOneFeed(deps: Deps, feed: any, now: Date, result: RefreshResu
     if (!res.ok) throw new Error(`answered ${res.status}`);
     const xml = await res.text();
     let items = parseFeed(xml, feed.url).slice(0, 30);
-    if (items.length === 0) throw new Error('no articles found');
+    // A real feed with nothing in it (a GitHub account that has been quiet) is fine. A page that isn't a feed is not.
+    if (items.length === 0 && !isFeed(xml)) throw new Error('no articles found');
     if (feed.url.startsWith('https://github.com/')) items = items.filter((it) => !GITHUB_NOISE.test(it.title));
     const source = safeText(feed.title || feedTitle(xml) || new URL(feed.url).hostname);
     const fromNewsSearch = feed.url.startsWith('https://news.google.com/');
