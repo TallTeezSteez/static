@@ -233,7 +233,7 @@ async function readOneFeed(deps: Deps, feed: any, now: Date, result: RefreshResu
     const xml = await res.text();
     let items = parseFeed(xml, feed.url).slice(0, 30);
     // A real feed with nothing in it (a GitHub account that has been quiet) is fine. A page that isn't a feed is not.
-    if (items.length === 0 && !isFeed(xml)) throw new Error('no articles found');
+    if (items.length === 0 && !isFeed(xml)) throw new Error(xml.trim() ? `not a feed (it starts: ${xml.trim().slice(0, 60).replace(/\s+/g, ' ')})` : 'answered with an empty page');
     if (feed.url.startsWith('https://github.com/')) items = items.filter((it) => !GITHUB_NOISE.test(it.title));
     // News searches hand back old stories too; anything past the clean-up age would only be deleted again.
     const oldest = now.getTime() - KEEP_DAYS * 86400_000;
@@ -279,8 +279,9 @@ export async function refreshFeeds(deps: Deps, opts: { force?: boolean } = {}): 
   await seedFeeds(db);
   const now = deps.now();
   const due = await db.query<any>(
-    `select id, url, title, section from feeds where enabled and ($1 or checked_at is null or checked_at < $2) order by id`,
-    [!!opts.force, new Date(now.getTime() - FEED_STALE_MS)]);
+    `select id, url, title, section from feeds where enabled and ($1 or checked_at is null or checked_at < $2 or (last_error is not null and checked_at < $3)) order by id`,
+    // a feed that failed is tried again after ten minutes, not three hours, so a fixed feed clears quickly
+    [!!opts.force, new Date(now.getTime() - FEED_STALE_MS), new Date(now.getTime() - 10 * 60_000)]);
   const result: RefreshResult = { checked: 0, ok: 0, failed: 0, added: 0 };
   // Feeds on the same site go one at a time with a short pause (Google News refuses a burst); different sites go side by side.
   const byHost = new Map<string, any[]>();
@@ -316,7 +317,8 @@ export type Edition = {
 
 export function toArticle(a: any, since: Date | null = null): Article {
   return {
-    id: a.id, feedId: a.feed_id, url: a.url, title: a.title, summary: a.summary, image: a.image,
+    // older news-search stories were saved with a "summary" that is just the headline again
+    id: a.id, feedId: a.feed_id, url: a.url, title: a.title, summary: a.summary.startsWith(a.title.slice(0, 40)) ? '' : a.summary, image: a.image,
     publishedAt: a.published_at ? new Date(a.published_at).toISOString() : null,
     section: a.section, source: a.source, saved: a.saved, read: a.read,
     isNew: !!since && !a.read && new Date(a.fetched_at) > since,
@@ -395,7 +397,9 @@ export async function buildEdition(deps: Deps, opts: { visit?: boolean } = {}): 
     `select * from articles where coalesce(published_at, fetched_at) > $1 order by coalesce(published_at, fetched_at) desc limit 1500`,
     [new Date(now.getTime() - 7 * 86400_000)]);
   const everything = dropRepeats(recent.rows.map((r) => toArticle(r, since)));
-  const following = leadWithPhoto(settings.watchWords.length ? everything.filter((a) => matchesWatch(a.title, settings.watchWords)).slice(0, 8) : []);
+  // Following leads with the newest watched story that has a picture, even when the eight newest have none.
+  const watched = leadWithPhoto(settings.watchWords.length ? everything.filter((a) => matchesWatch(a.title, settings.watchWords)) : []);
+  const following = watched.slice(0, 8);
   const inFollowing = new Set(following.map((a) => a.id));
   const all = everything.filter((a) => !inFollowing.has(a.id));
   const dayAndHalf = now.getTime() - 36 * 3600_000;

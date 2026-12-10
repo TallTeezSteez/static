@@ -96,9 +96,9 @@ describe('the paper', () => {
     deps = makeDeps(db, { fetch: f });
     expect(await refreshFeeds(deps)).toEqual({ checked: 3, ok: 1, failed: 2, added: 2 });
     const feeds = (await db.query('select title, last_error, last_ok from feeds order by title')).rows;
-    expect(feeds.map((x: any) => [x.title, x.last_error])).toEqual([['Bad', 'answered 410'], ['Empty', 'no articles found'], ['Good', null]]);
-    // nothing is due again for 3 hours; the same articles are not added twice when forced
-    expect((await refreshFeeds(makeDeps(db, { fetch: f, now: () => new Date(NOW.getTime() + 3600_000) }))).checked).toBe(0);
+    expect(feeds.map((x: any) => [x.title, x.last_error])).toEqual([['Bad', 'answered 410'], ['Empty', 'not a feed (it starts: <html>not a feed</html>)'], ['Good', null]]);
+    // the good feed is not due again for 3 hours, only the two that failed are retried; the same articles are not added twice when forced
+    expect((await refreshFeeds(makeDeps(db, { fetch: f, now: () => new Date(NOW.getTime() + 3600_000) }))).checked).toBe(2);
     expect((await refreshFeeds(deps, { force: true })).added).toBe(0);
   });
 
@@ -233,6 +233,23 @@ describe('the paper', () => {
     expect((await db.query('select title, image from articles order by title')).rows).toEqual([{ title: 'A', image: 'https://img.example/a.jpg' }, { title: 'B', image: '' }, { title: 'G', image: '' }]);
     expect(await catchUpImages(deps)).toBe(0);
     expect(f.calls).toHaveLength(2);
+  });
+
+  it('Following leads with a watched story that has a picture, and a failed feed is retried after ten minutes', async () => {
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5'), ('settings', '{"watchWords":["port"]}')`);
+    await db.query(`insert into articles (feed_id, url, title, section, published_at, image, summary)
+      select 1, 'https://x.example/' || n, 'Port story ' || n, 'tech', $1::timestamptz - (n || ' hours')::interval, case when n = 12 then 'https://img.example/p.jpg' else '' end,
+        case when n = 1 then 'Port story 1 Outlet' else 'Real words' end from generate_series(1, 12) n`, [NOW]);
+    const ed = await buildEdition(makeDeps(db));
+    expect(ed.following).toHaveLength(8);
+    expect([ed.following[0].title, ed.following[0].image]).toEqual(['Port story 12', 'https://img.example/p.jpg']);
+    expect([ed.following[1].title, ed.following[1].summary, ed.following[2].summary]).toEqual(['Port story 1', '', 'Real words']);
+
+    await db.query(`insert into feeds (url, title, section) values ('https://flaky.example/feed', 'Flaky', 'tech')`);
+    const down = fakeFetch([['flaky.example', () => new Response('x', { status: 500 })]]);
+    expect((await refreshFeeds(makeDeps(db, { fetch: down }))).failed).toBe(1);
+    expect((await refreshFeeds(makeDeps(db, { fetch: down, now: () => new Date(NOW.getTime() + 5 * 60_000) }))).checked).toBe(0);
+    expect((await refreshFeeds(makeDeps(db, { fetch: down, now: () => new Date(NOW.getTime() + 11 * 60_000) }))).checked).toBe(1);
   });
 
   it('splits the outlet off a Google News headline', () => {

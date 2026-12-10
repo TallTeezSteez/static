@@ -257,6 +257,8 @@ button.cell:not(:disabled):hover, .cell.on { border-color: var(--accent); }
 .setpane ol.steps b, .setpane ol.steps code { color: var(--ink); }
 .setpane h4 { margin: var(--sp-5) 0 var(--sp-2); color: var(--overlay); font-size: var(--fs-2xs); font-weight: var(--fw-bold); letter-spacing: 0.06em; text-transform: uppercase; }
 .setpane .field > label:first-child { flex: 1; min-width: 0; }
+.setpane .field.wrapok { flex-wrap: wrap; }
+.setpane .field.wrapok > label:first-child { min-width: 180px; }
 .setpane .wide { min-width: 200px; }
 .setpane textarea { width: 100%; min-height: 64px; }
 .listrow { display: flex; align-items: center; gap: var(--sp-2); padding: 6px 0; border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); }
