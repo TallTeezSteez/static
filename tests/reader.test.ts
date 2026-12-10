@@ -10,7 +10,7 @@ ${titles.map((t, i) => `<item><title>${t}</title><link>https://${host}/${i}</lin
 
 describe('reader', () => {
   let db: Db;
-  beforeEach(async () => { db = await testDb(); await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`); });
+  beforeEach(async () => { db = await testDb(); await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`); });
   afterAll(closeDb);
 
   it("finds a site's feed link", () => {

@@ -35,7 +35,7 @@ describe('release dates', () => {
 
 describe('games page', () => {
   let db: Db;
-  beforeEach(async () => { db = await testDb(); await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`); });
+  beforeEach(async () => { db = await testDb(); await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`); });
   afterAll(closeDb);
 
   const twitch: [string, () => unknown] = ['id.twitch.tv', () => ({ access_token: 'tok', expires_in: 5000 })];

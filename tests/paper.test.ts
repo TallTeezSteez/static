@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db, Deps } from '@/lib/types';
 import { isFeed, parseFeed, toSummary } from '@/lib/rss';
-import { ADDED_FEEDS_V2, ADDED_FEEDS_V3, DEFAULT_FEEDS, RETIRED_FEEDS, RETIRED_FEEDS_V4, SECTIONS, dropRepeats, matchesWatch, splitOutlet, buildEdition, refreshFeeds, spreadSources, type Article } from '@/lib/paper';
+import { ADDED_FEEDS_V2, ADDED_FEEDS_V3, ADDED_FEEDS_V5, catchUpImages, seedFeeds, DEFAULT_FEEDS, RETIRED_FEEDS, RETIRED_FEEDS_V4, SECTIONS, dropRepeats, matchesWatch, splitOutlet, buildEdition, refreshFeeds, spreadSources, type Article } from '@/lib/paper';
 import { codeWords } from '@/lib/weather';
 import { upsertVideos } from '@/lib/gather';
 import { DEFAULT_TOPICS } from '@/lib/topics';
@@ -86,7 +86,7 @@ describe('the paper', () => {
     time: ['2026-11-15', '2026-11-16'], weather_code: [0, 71], temperature_2m_max: [48.4, 39.6], temperature_2m_min: [29.5, 25.1], precipitation_probability_max: [0, 70] } })];
 
   it('one broken feed is written on that feed and the others still come in', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`);
     await db.query(`insert into feeds (url, title, section) values ('https://good.example/feed', 'Good', 'ai'), ('https://bad.example/feed', 'Bad', 'ai'), ('https://empty.example/feed', 'Empty', 'tech')`);
     const f = fakeFetch([
       ['good.example', () => rss([{ title: 'Fresh AI news', link: 'https://good.example/a', hours: 2 }, { title: 'More AI news', link: 'https://good.example/b', hours: 5 }])],
@@ -103,7 +103,7 @@ describe('the paper', () => {
   });
 
   it('prints a section from the last 36 hours, and falls back to the week when it has been quiet', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`);
     await db.query(`insert into feeds (url, title, section) values ('https://ai.example/feed', 'AI Site', 'ai'), ('https://hunt.example/feed', 'Hunt Site', 'hunting')`);
     const f = fakeFetch([
       ['ai.example', () => rss([1, 2, 3, 100].map((h) => ({ title: `AI ${h}h`, link: `https://ai.example/${h}`, hours: h })))],
@@ -124,7 +124,7 @@ describe('the paper', () => {
   });
 
   it('takes in an article whose summary was cut through an emoji', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`);
     await db.query(`insert into feeds (url, title, section) values ('https://ai.example/feed', 'AI Site', 'ai')`);
     // one long unbroken run with an emoji at character 200, which is exactly where the summary gets cut
     const f = fakeFetch([['ai.example', () => rss([{ title: 'Emoji story', link: 'https://ai.example/e', hours: 1, body: 'y'.repeat(199) + '\ud83e\udd8c' + 'z'.repeat(60) }])]]);
@@ -132,14 +132,14 @@ describe('the paper', () => {
   });
 
   it('still prints when the weather service is down', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`);
     const ed = await buildEdition(makeDeps(db));
     expect(ed.weather).toBeNull();
     expect(ed.sections).toEqual([]);
   });
 
   it('saves an article, and keeps saved ones past the 14-day clean-up', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`);
     await db.query(`insert into feeds (url, title, section) values ('https://ai.example/feed', 'AI Site', 'ai')`);
     const f = fakeFetch([['ai.example', () => rss([{ title: 'Keep me', link: 'https://ai.example/keep', hours: 1 }, { title: 'Drop me', link: 'https://ai.example/drop', hours: 1 }])], weatherRoute]);
     deps = makeDeps(db, { fetch: f });
@@ -160,16 +160,16 @@ describe('the paper', () => {
     deps = makeDeps(db);
     const cookie = await signIn(deps);
     const feeds = (await call(deps, 'GET', '/api/feeds', undefined, cookie)).body.feeds;
-    expect(feeds).toHaveLength(ADDED_FEEDS_V2.length + ADDED_FEEDS_V3.length + 2);
+    expect(feeds).toHaveLength(ADDED_FEEDS_V2.length + ADDED_FEEDS_V3.length + ADDED_FEEDS_V5.length + 2);
     expect(feeds.find((f: any) => f.url === RETIRED_FEEDS[0]).enabled).toBe(false);
     expect(feeds.find((f: any) => f.url === 'https://mine.example/rss').enabled).toBe(true);
     // runs once: a new feed he deletes later stays gone
     await db.query('delete from feeds where url = $1', [ADDED_FEEDS_V2[0].url]);
-    expect((await call(deps, 'GET', '/api/feeds', undefined, cookie)).body.feeds).toHaveLength(ADDED_FEEDS_V2.length + ADDED_FEEDS_V3.length + 1);
+    expect((await call(deps, 'GET', '/api/feeds', undefined, cookie)).body.feeds).toHaveLength(ADDED_FEEDS_V2.length + ADDED_FEEDS_V3.length + ADDED_FEEDS_V5.length + 1);
   });
 
   it('a feed that says "slow down" is tried again next time and not flagged as broken', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`);
     await db.query(`insert into feeds (url, title, section) values ('https://busy.example/feed', 'Busy', 'scene')`);
     const slow = fakeFetch([['busy.example', () => new Response('slow down', { status: 429 })]]);
     expect(await refreshFeeds(makeDeps(db, { fetch: slow }))).toEqual({ checked: 1, ok: 0, failed: 1, added: 0 });
@@ -179,7 +179,7 @@ describe('the paper', () => {
   });
 
   it('keeps the work from GitHub activity feeds and drops stars, follows and forks', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`);
     await db.query(`insert into feeds (url, title, section) values ('https://github.com/dev.atom', 'Dev', 'portwatch')`);
     const atom = `<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>dev</title>
       ${['dev pushed to main in dev/port', 'dev starred someone/thing', 'dev forked a/b', 'dev started following c', 'dev released v0.3 of dev/port']
@@ -194,10 +194,45 @@ describe('the paper', () => {
     expect(isFeed('<html><body>404</body></html>')).toBe(false);
     await db.query(`insert into kv (key, value) values ('feeds:seeded', '3')`);
     await db.query(`insert into feeds (url, title, section) values ('https://github.com/quiet.atom', 'Quiet', 'portwatch'), ($1, 'Gone', 'portwatch')`, [RETIRED_FEEDS_V4[0]]);
+    await seedFeeds(db); // the upgrade from version 3 runs here
+    await db.query(`delete from feeds where url like 'https://www.bing.com/%'`);
     const f = fakeFetch([['quiet.atom', () => '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"><title>quiet</title></feed>']]);
     expect(await refreshFeeds(makeDeps(db, { fetch: f }))).toEqual({ checked: 1, ok: 1, failed: 0, added: 0 });
     expect((await db.query('select title, enabled, last_error from feeds order by title')).rows).toEqual([
       { title: 'Gone', enabled: false, last_error: null }, { title: 'Quiet', enabled: true, last_error: null }]);
+  });
+
+  it('reads a Bing news search: real article link, outlet, and a picture; skips stories too old to keep', async () => {
+    const bing = `<?xml version="1.0" encoding="utf-8"?><rss version="2.0" xmlns:News="https://www.bing.com/news/search?format=rss&amp;q=x"><channel><title>x - BingNews</title>
+      <item><title>Port is now live</title><link>http://www.bing.com/news/apiclick.aspx?ref=FexRss&amp;aid=&amp;tid=abc&amp;url=https%3a%2f%2fgamerant.com%2fport-live%2f&amp;c=123&amp;mkt=en-us</link>
+        <description>A fan port reaches a milestone.</description><pubDate>${hoursAgo(5).toUTCString()}</pubDate>
+        <News:Source>Game Rant</News:Source><News:Image>http://www.bing.com/th?id=ONUT.abc123&amp;pid=News</News:Image></item>
+      <item><title>Ancient story</title><link>http://www.bing.com/news/apiclick.aspx?url=https%3a%2f%2fold.example%2fa</link><pubDate>${hoursAgo(24 * 20).toUTCString()}</pubDate></item>
+    </channel></rss>`;
+    expect(parseFeed(bing, 'https://www.bing.com/news/search?q=x&format=rss')[0]).toEqual({
+      url: 'https://gamerant.com/port-live/', title: 'Port is now live', summary: 'A fan port reaches a milestone.', source: 'Game Rant',
+      image: 'https://www.bing.com/th?id=ONUT.abc123&pid=News&w=640&h=360&c=14', publishedAt: hoursAgo(5).toISOString().slice(0, 19) + '.000Z' });
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`);
+    await db.query(`insert into feeds (url, title, section) values ('https://www.bing.com/news/search?q=x&format=rss', 'News with photos: x', 'portwatch')`);
+    expect((await refreshFeeds(makeDeps(db, { fetch: fakeFetch([['bing.com', () => bing]]) }))).added).toBe(1);
+    expect((await db.query('select title, source, image from articles')).rows).toEqual([{ title: 'Port is now live', source: 'Game Rant', image: 'https://www.bing.com/th?id=ONUT.abc123&pid=News&w=640&h=360&c=14' }]);
+  });
+
+  it('a repeated story keeps the picture from whichever copy had one', () => {
+    const list = [art({ id: 1, title: 'Port is now live!', url: 'g' }), art({ id: 2, title: 'Port is now live', url: 'b', image: 'pic' }), art({ id: 3, title: 'Other', url: 'w' })];
+    expect(dropRepeats(list).map((a) => [a.id, a.image])).toEqual([[1, 'pic'], [3, '']]);
+  });
+
+  it('catches up recent stories with no picture, once each, and leaves Google News links alone', async () => {
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`);
+    await db.query(`insert into articles (feed_id, url, title, section, published_at) values
+      (1, 'https://site.example/a', 'A', 'ai', $1), (1, 'https://site.example/b', 'B', 'ai', $1), (1, 'https://news.google.com/rss/articles/x', 'G', 'ai', $1)`, [hoursAgo(2)]);
+    const f = fakeFetch([['site.example/a', () => '<meta property="og:image" content="https://img.example/a.jpg">'], ['site.example/b', () => '<p>none</p>']]);
+    const deps = makeDeps(db, { fetch: f });
+    expect(await catchUpImages(deps)).toBe(2);
+    expect((await db.query('select title, image from articles order by title')).rows).toEqual([{ title: 'A', image: 'https://img.example/a.jpg' }, { title: 'B', image: '' }, { title: 'G', image: '' }]);
+    expect(await catchUpImages(deps)).toBe(0);
+    expect(f.calls).toHaveLength(2);
   });
 
   it('splits the outlet off a Google News headline', () => {
@@ -222,7 +257,7 @@ describe('the paper', () => {
   });
 
   it('puts watched stories in Following, names the outlet from news searches, and tags what is new since the last visit', async () => {
-    await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`);
+    await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`);
     await db.query(`insert into feeds (url, title, section) values ('https://news.google.com/rss/search?q=x', 'News: port', 'portwatch'), ('https://ai.example/feed', 'AI Site', 'ai')`);
     const f = fakeFetch([
       ['news.google.com', () => rss([{ title: 'Whiplash ships its first GTA 6 PC build - Dexerto', link: 'https://news.google.com/a', hours: 1 }, { title: 'Port tracker roundup for the week - VGC', link: 'https://news.google.com/b', hours: 2 }])],
@@ -266,7 +301,7 @@ describe('the paper', () => {
 
 describe('the daily job', () => {
   let db: Db;
-  beforeEach(async () => { db = await testDb(); await db.query(`insert into kv (key, value) values ('feeds:seeded', '4')`); });
+  beforeEach(async () => { db = await testDb(); await db.query(`insert into kv (key, value) values ('feeds:seeded', '5')`); });
   afterAll(closeDb);
 
   it('only runs for Vercel when a secret is set', async () => {
