@@ -1,6 +1,6 @@
 # Static
 
-Wyatt's own picker, live guide, football board and daily paper. One private page to open instead of YouTube.
+A picker, live guide, football board and daily paper. One page to open instead of YouTube.
 
 - **Watch:** Tonight's picks with Reroll, shelves by topic, no Shorts, nothing already seen. Learns from thumbs.
 - **Live:** who's live on YouTube and Twitch, plus the week of regular shows.

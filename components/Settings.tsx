@@ -317,7 +317,7 @@ function LiveSettings({ s, has, save, saveSecrets, toast }: { s: SettingsData; h
         <ol className="steps">
           <li>At home (Twitch is blocked at work), go to <b>dev.twitch.tv/console</b> and sign in.</li>
           <li>Click <b>Register Your Application</b>.</li>
-          <li>Name: <b>Static Wyatt</b>. OAuth Redirect URL: <code>{origin}/api/twitch/callback</code></li>
+          <li>Name: <b>Static plus your name</b>. OAuth Redirect URL: <code>{origin}/api/twitch/callback</code></li>
           <li>Category: <b>Website Integration</b>. Client Type: <b>Confidential</b>. Click <b>Create</b>.</li>
           <li>Click <b>Manage</b> on it. Copy the <b>Client ID</b>, then click <b>New Secret</b> and copy that too.</li>
           <li>Paste both below and click <b>Save keys</b>.</li>

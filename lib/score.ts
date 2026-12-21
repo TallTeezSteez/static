@@ -23,7 +23,7 @@ export type Candidate = {
 
 export type Scored = Candidate & { score: number; reason: string; isNew: boolean };
 
-/** A channel is "new to you" until Wyatt subscribes to it, watches it, or thumbs it up. */
+/** A channel is "new to you" until the owner subscribes to it, watches it, or thumbs it up. */
 export function isNewChannel(c: Pick<Candidate, 'subscribed' | 'watchCount' | 'rating'>): boolean {
   return !c.subscribed && c.watchCount === 0 && c.rating <= 0;
 }

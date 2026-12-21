@@ -1,6 +1,6 @@
 import type { Topic, Video } from './types';
 
-/** The shelves the app starts with. Wyatt can edit these in Settings > Picks. */
+/** The shelves the app starts with. The owner can edit these in Settings > Picks. */
 export const DEFAULT_TOPICS: Topic[] = [
   {
     id: 'docs', name: 'Long docs', minMinutes: 20,

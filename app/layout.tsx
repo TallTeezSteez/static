@@ -5,7 +5,7 @@ import './app.css';
 
 export const metadata: Metadata = {
   title: 'Static',
-  description: "Wyatt's picker, live guide, football board and daily paper.",
+  description: "A picker, live guide, football board and daily paper.",
   robots: { index: false, follow: false },
   manifest: '/manifest.webmanifest',
   appleWebApp: { capable: true, title: 'Static', statusBarStyle: 'black-translucent' },

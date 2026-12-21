@@ -36,7 +36,7 @@ async function markSeen(db: Db, videoId: string, now: Date): Promise<void> {
      where id = (select channel_id from videos where id = $1)`, [videoId, now]);
 }
 
-/** Records one thing Wyatt did. Returns false when the event doesn't make sense (bad id, unknown type). */
+/** Records one thing the owner did. Returns false when the event doesn't make sense (bad id, unknown type). */
 export async function applyEvent(deps: Deps, ev: AppEvent): Promise<boolean> {
   const { db } = deps;
   const now = deps.now();

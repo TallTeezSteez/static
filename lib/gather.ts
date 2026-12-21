@@ -95,7 +95,7 @@ async function unknownIds(db: Db, ids: string[]): Promise<string[]> {
 
 /**
  * Looks up starter channels that haven't been looked up yet and adds them, filed under their shelf.
- * Each handle is asked about once, ever. A channel Wyatt already has keeps everything about it
+ * Each handle is asked about once, ever. A channel the owner already has keeps everything about it
  * (hidden stays hidden) and only gains the shelf. Returns how many channels were found this time.
  */
 export async function addStarterChannels(deps: Deps, yt: YouTube, list = STARTER_CHANNELS): Promise<number> {
