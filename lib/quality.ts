@@ -4,7 +4,7 @@ export const MIN_SEARCH_VIEWS = 2000; // a search result nobody watched isn't wo
 export const MIN_SECONDS = 180; // nothing shorter is ever picked: no Shorts
 export const MAX_SECONDS = 4 * 3600; // nothing longer either: past four hours it's an all-day stream replay
 
-/** Words and phrases that mark the stuff Wyatt doesn't want. He can change the list in Settings > Picks. */
+/** Words and phrases that mark the stuff the owner doesn't want. They can change the list in Settings > Picks. */
 export const DEFAULT_BLOCK_WORDS = [
   'skibidi', 'brainrot', 'rizz', 'gyatt', 'mrbeast', 'prank', 'pranks', 'challenge', 'reacts', 'reacting',
   'tier list', 'roblox', 'fortnite', 'tiktok', 'tiktoks', 'shorts', '100 days', 'for 24 hours', 'in 24 hours',

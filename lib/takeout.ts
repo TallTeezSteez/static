@@ -1,5 +1,5 @@
 // Reads the files in a Google Takeout YouTube export. Runs in the browser (the export never leaves
-// Wyatt's computer whole; only video ids and channel counts are sent to the server).
+// the owner's computer whole; only video ids and channel counts are sent to the server).
 
 export type WatchEntry = { videoId: string; title: string; channelId?: string; channelTitle?: string; at: string };
 export type HistorySummary = {

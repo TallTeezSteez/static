@@ -1,6 +1,6 @@
 # Games page: design
 
-Approved by Wyatt in chat, Dec 10, 2026 ("go").
+Approved by the owner, Dec 10, 2026 ("go").
 
 - **Why:** he wants one place for video game news and a view of what's coming out on PC, Xbox and PlayStation.
 - **What:** a sixth tab, Games. Top: Coming soon (list or calendar). Below: news by platform. One platform filter (All, PC, Xbox, PlayStation) drives both and is remembered on the device.
@@ -24,7 +24,7 @@ Approved by Wyatt in chat, Dec 10, 2026 ("go").
 - Release dates refresh with the daily job, and when the page opens after 12 hours. If IGDB fails, the last good list stays and the page says why.
 - New table `releases` (one row per game and day). New starter feeds (version 3) for Xbox, PlayStation and all-platform news.
 
-## Added the same day (Wyatt: "not seeing photos")
+## Added the same day (the owner: "not seeing photos")
 
 - An article that arrives without a picture gets its page's link-preview picture (newest 4 per feed, once).
 - Each Paper and Games section leads with the newest story that has a picture.

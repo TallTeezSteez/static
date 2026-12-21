@@ -1,5 +1,5 @@
 // Starter channels: a hand-picked set per shelf, so Static has a few hundred solid videos on day one
-// and something better than raw search to learn from. They count as "new to you" until Wyatt watches
+// and something better than raw search to learn from. They count as "new to you" until the owner watches
 // or likes one, and any of them can be hidden like any other channel.
 // Each is a YouTube @handle. A handle that no longer exists is skipped without fuss.
 

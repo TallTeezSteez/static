@@ -1,6 +1,6 @@
 # Reader: design
 
-Approved by Wyatt in chat, Dec 10, 2026 ("yes for your pick for rss", then "make it tablet and phone friendly").
+Approved by the owner, Dec 10, 2026 ("yes for your pick for rss", then "make it tablet and phone friendly").
 
 - **Why:** the Paper shows a few top stories per section. He wants a real RSS reader too: everything, by feed.
 - **What:** a Reader tab. Feed list with unread counts (All feeds, Saved, then feeds by section), article list newest first, Unread only switch, Mark all read, save, and an add-feed box that takes a feed link or a plain site address.

@@ -65,7 +65,7 @@ export async function liveStreams(deps: Deps): Promise<TwitchStream[]> {
   return out.sort((a, b) => b.viewers - a.viewers);
 }
 
-/** Step 1 of pulling in follows: the Twitch page that asks Wyatt to allow it. */
+/** Step 1 of pulling in follows: the Twitch page that asks the owner to allow it. */
 export async function followsAuthUrl(deps: Deps, origin: string): Promise<string> {
   const secrets = await loadSecrets(deps.db);
   if (!twitchReady(secrets)) throw new Error('twitch-not-set-up');
