@@ -69,6 +69,11 @@ export type Show = {
   approx: boolean;
 };
 
+export type SportId = 'football' | 'baseball' | 'nhl' | 'soccer' | 'basketball';
+
+/** A favorite team, by ESPN's league and team number. `short` is "Eagles" or "Man United". */
+export type Team = { league: string; id: string; name: string; short: string; logo: string };
+
 export type Settings = {
   mixNew: number;
   theme: string;
@@ -79,6 +84,8 @@ export type Settings = {
   topics: Topic[];
   shows: Show[];
   nflLink: string;
+  sports: SportId[]; // the sports with a tab
+  teams: Team[]; // each gets its own page in Sports
   blockWords: string[]; // a video with one of these in its title or channel name is never offered
   watchWords: string[]; // a paper story with one of these words in its title goes in Following at the top
 };

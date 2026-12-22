@@ -5,12 +5,14 @@ import { applyEvent, getLibrary } from './events';
 import { buildGames, refreshReleases } from './games';
 import { pruneCatalog, runGather } from './gather';
 import { getLive } from './live';
-import { getNfl } from './nfl';
 import { SECTIONS, addFeed, buildEdition, listFeeds, refreshFeeds } from './paper';
 import { getHome, getPicks } from './picks';
 import { markAllRead, readerArticles, readerIndex, subscribe } from './reader';
 import { searchYouTube } from './search';
 import { loadSecrets, loadSettings, saveSecrets, saveSettings, secretFlags } from './settings';
+import { isLeague, isSport } from './leagues';
+import { getScores } from './sports';
+import { getTeamPage, listTeams } from './team';
 import { cleanLogin, followsAuthUrl, importFollows, listTwitchChannels } from './twitch';
 import { QuotaError, YouTube, YouTubeError } from './youtube';
 
@@ -243,7 +245,25 @@ const PRIVATE: Record<string, Handler> = {
     } catch { return redirect('/?twitch=failed'); }
   },
 
-  'GET /api/nfl': async (c) => json(await getNfl(c)),
+  'GET /api/scores': async (c) => {
+    const sport = c.url.searchParams.get('sport');
+    return isSport(sport) ? json(await getScores(c, sport)) : bad('Which sport?');
+  },
+
+  // Every team in a league, for the picker in Settings.
+  'GET /api/teams': async (c) => {
+    const league = c.url.searchParams.get('league') || '';
+    if (!isLeague(league)) return bad('Which league?');
+    try { return json({ teams: await listTeams(c, league) }); }
+    catch { return bad("ESPN's team list isn't answering. Try again in a minute.", 502); }
+  },
+
+  // Only his own teams: a page costs a YouTube search, so it isn't open to any id that gets typed.
+  'GET /api/team': async (c) => {
+    const p = c.url.searchParams;
+    const team = (await loadSettings(c.db)).teams.find((t) => t.league === p.get('league') && t.id === p.get('id'));
+    return team ? json(await getTeamPage(c, team)) : bad('That team is not one of yours. Add it in Settings > Sports.', 404);
+  },
 
   'GET /api/paper': async (c) => json(await buildEdition(c, { visit: true })),
 

@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Db, Show } from '@/lib/types';
 import { getLive, weekSlots, zonedToUtc, type LiveItem } from '@/lib/live';
-import { normalizeScoreboard, getNfl } from '@/lib/nfl';
+import { boardOrder, getScores, normalizeGames } from '@/lib/sports';
 import { saveSecrets } from '@/lib/settings';
 import { cleanLogin } from '@/lib/twitch';
 import { call, chanId, closeDb, fakeFetch, makeDeps, NOW, signIn, testDb } from './helpers';
@@ -148,7 +148,7 @@ describe('football board', () => {
   afterAll(closeDb);
 
   it('boils the scoreboard down, red-zone games first, then live, upcoming, finished', () => {
-    const games = normalizeScoreboard(SCOREBOARD);
+    const games = boardOrder(normalizeGames(SCOREBOARD, 'nfl'));
     expect(games.map((g) => g.id)).toEqual(['2', '4', '1', '3']);
     expect(games[0]).toMatchObject({
       state: 'in', detail: '4:12 - 3rd', clock: '4:12', period: 3, possession: 'away', redZone: true,
@@ -159,38 +159,38 @@ describe('football board', () => {
   });
 
   it('never shows a red zone or the ball on a game that is over or has not started', () => {
-    const final = normalizeScoreboard(SCOREBOARD).find((g) => g.id === '3')!;
+    const final = boardOrder(normalizeGames(SCOREBOARD, 'nfl')).find((g) => g.id === '3')!;
     expect(final).toMatchObject({ state: 'post', redZone: false, possession: null });
   });
 
   it('gives an empty list for garbage', () => {
-    expect(normalizeScoreboard(null)).toEqual([]);
-    expect(normalizeScoreboard({ events: 'nope' })).toEqual([]);
-    expect(normalizeScoreboard({ events: [null, 5, {}] })).toEqual([]);
+    expect(normalizeGames(null)).toEqual([]);
+    expect(normalizeGames({ events: 'nope' })).toEqual([]);
+    expect(normalizeGames({ events: [null, 5, {}] })).toEqual([]);
   });
 
   it('serves scores, and says so plainly when ESPN is down or changes shape', async () => {
-    const good = await getNfl(makeDeps(db, { fetch: fakeFetch([['espn.com', () => SCOREBOARD]]) }));
+    const good = await getScores(makeDeps(db, { fetch: fakeFetch([['espn.com', () => SCOREBOARD]]) }), 'football');
     expect(good).toMatchObject({ ok: true, week: 'Week 11' });
     expect(good.games).toHaveLength(4);
 
     const later = () => new Date(NOW.getTime() + 60_000);
-    const down = await getNfl(makeDeps(db, { now: later, fetch: fakeFetch([['espn.com', () => new Response('oops', { status: 503 })]]) }));
+    const down = await getScores(makeDeps(db, { now: later, fetch: fakeFetch([['espn.com', () => new Response('oops', { status: 503 })]]) }), 'football');
     expect(down).toMatchObject({ ok: false, games: [] });
-    const changed = await getNfl(makeDeps(db, { now: later, fetch: fakeFetch([['espn.com', () => ({ sports: [] })]]) }));
+    const changed = await getScores(makeDeps(db, { now: later, fetch: fakeFetch([['espn.com', () => ({ sports: [] })]]) }), 'football');
     expect(changed).toMatchObject({ ok: false, games: [] });
-    const notJson = await getNfl(makeDeps(db, { now: later, fetch: fakeFetch([['espn.com', () => '<html>']]) }));
+    const notJson = await getScores(makeDeps(db, { now: later, fetch: fakeFetch([['espn.com', () => '<html>']]) }), 'football');
     expect(notJson).toMatchObject({ ok: false, games: [] });
-    const unreachable = await getNfl(makeDeps(db, { now: later }));
+    const unreachable = await getScores(makeDeps(db, { now: later }), 'football');
     expect(unreachable).toMatchObject({ ok: false, games: [] });
   });
 
   it('reuses scores for 20 seconds', async () => {
     const f = fakeFetch([['espn.com', () => SCOREBOARD]]);
-    await getNfl(makeDeps(db, { fetch: f }));
-    await getNfl(makeDeps(db, { fetch: f, now: () => new Date(NOW.getTime() + 10_000) }));
+    await getScores(makeDeps(db, { fetch: f }), 'football');
+    await getScores(makeDeps(db, { fetch: f, now: () => new Date(NOW.getTime() + 10_000) }), 'football');
     expect(f.calls).toHaveLength(1);
-    await getNfl(makeDeps(db, { fetch: f, now: () => new Date(NOW.getTime() + 25_000) }));
+    await getScores(makeDeps(db, { fetch: f, now: () => new Date(NOW.getTime() + 25_000) }), 'football');
     expect(f.calls).toHaveLength(2);
   });
 });
