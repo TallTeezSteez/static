@@ -2,9 +2,10 @@ import type { Deps, TimeBucket } from './types';
 import { COOKIE, checkPassword, createSession, dropSession, findSession, hasPassword, readCookie, sessionCookie, setPassword } from './auth';
 import { jsonParam, kvGet, kvSet } from './db';
 import { cancelInvite, checkPersonPassword, cleanName, createInvite, ensurePerson, failsKey, findByName, forEachPerson, getPerson, join, listPeople, personDb, readInvite, removePerson, touchPerson, type Person } from './people';
-import { applyEvent, getLibrary } from './events';
+import { applyEvent } from './events';
 import { buildGames, refreshReleases } from './games';
 import { pruneCatalog, runGather } from './gather';
+import { createList, deleteList, getLibraryPage, getListPage, isListId, loadLists, moveInList, renameList, setInList } from './lists';
 import { getLive } from './live';
 import { SECTIONS, addFeed, buildEdition, listFeeds, refreshFeeds } from './paper';
 import { getHome, getPicks } from './picks';
@@ -220,7 +221,36 @@ const PRIVATE: Record<string, Handler> = {
 
   'POST /api/event': async (c) => ((await applyEvent(c, c.body || {})) ? json({ ok: true }) : bad('That did not make sense.')),
 
-  'GET /api/library': async (c) => json(await getLibrary(c)),
+  'GET /api/library': async (c) => json(await getLibraryPage(c)),
+
+  // One list's own page: later, continue, recent, favorites, or a playlist's id.
+  'GET /api/library/list': async (c) => {
+    const page = await getListPage(c, c.url.searchParams.get('id') || '');
+    return page ? json(page) : bad('That playlist is gone.', 404);
+  },
+
+  // Favorites and playlists with their video ids, so every Save button knows what is on what.
+  'GET /api/lists': async (c) => json({ lists: await loadLists(c.db) }),
+
+  'POST /api/lists': async (c) => {
+    const r = await createList(c, c.body?.name);
+    return 'error' in r ? bad(r.error) : json(r);
+  },
+
+  // Rename it ({ name }), put a video on or take it off ({ videoId, on }), or trade two videos' places ({ videoId, swap }).
+  'PUT /api/lists': async (c) => {
+    const b = c.body || {};
+    if (!isListId(b.id)) return bad('Which list?');
+    const r = b.name !== undefined ? await renameList(c.db, b.id, b.name)
+      : b.swap !== undefined ? await moveInList(c.db, b.id, b.videoId, b.swap)
+        : typeof b.on === 'boolean' ? await setInList(c, b.id, b.videoId, b.on) : { error: 'That did not make sense.' };
+    return 'error' in r ? bad(r.error) : json(r);
+  },
+
+  'DELETE /api/lists': async (c) => {
+    const id = c.url.searchParams.get('id');
+    return isListId(id) && (await deleteList(c.db, id)) ? json({ ok: true }) : bad('That playlist is gone already.', 404);
+  },
 
   'GET /api/channels': async (c) => {
     const r = await c.db.query<any>(
