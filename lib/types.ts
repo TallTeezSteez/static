@@ -53,6 +53,7 @@ export type Pick = {
   reason: string;
   progressS: number;
   later: boolean;
+  live?: 'live' | 'upcoming'; // only set on search results; the picks never hold a stream
 };
 
 export type TimeBucket = 'short' | 'hour' | 'long';

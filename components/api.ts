@@ -2,6 +2,7 @@
 import type { Pick, Settings } from '@/lib/types';
 export type { Pick, Settings, Topic, Show, TimeBucket } from '@/lib/types';
 export type { Home } from '@/lib/picks';
+export type { SearchPage } from '@/lib/search';
 export type { Library } from '@/lib/events';
 export type { LiveData, LiveItem, ShowSlot } from '@/lib/live';
 export type { Game, NflData } from '@/lib/nfl';
@@ -49,7 +50,8 @@ export function ago(iso: string | null, now = Date.now()): string {
   const days = Math.round(hours / 24);
   if (days < 14) return `${days} day${days === 1 ? '' : 's'} ago`;
   if (days < 60) return `${Math.round(days / 7)} wk ago`;
-  return `${Math.round(days / 30)} mo ago`;
+  if (days < 700) return `${Math.round(days / 30)} mo ago`;
+  return `${Math.round(days / 365)} years ago`;
 }
 
 export function compact(n: number | null | undefined): string {

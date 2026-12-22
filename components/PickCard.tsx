@@ -33,12 +33,12 @@ export function PickCard({ pick, queue, actions, small }: { pick: Pick; queue: P
       <button className="thumb" onClick={play} aria-label={`Play ${pick.title}`}>
         {pick.thumb && <img src={pick.thumb} alt="" loading="lazy" />}
         {pick.isNew && <span className="flag frost">New to you</span>}
-        <span className="dur frost">{formatDuration(pick.durationS)}</span>
+        <span className="dur frost">{pick.live ? (pick.live === 'live' ? 'LIVE' : 'Upcoming') : formatDuration(pick.durationS)}</span>
         {pct > 0 && <span className="bar" style={{ width: `${pct}%` }} />}
       </button>
       <h3 className="title" onClick={play} title={pick.title}>{pick.title}</h3>
       <div className="meta">{pick.channelTitle} · {compact(pick.views)} views · {ago(pick.publishedAt)}</div>
-      <div className={`why${pick.isNew ? ' new' : ''}`}>{pick.reason}{!pick.embeddable && ' · opens on YouTube'}</div>
+      {(pick.reason || !pick.embeddable) && <div className={`why${pick.isNew ? ' new' : ''}`}>{pick.embeddable ? pick.reason : pick.reason ? `${pick.reason} · opens on YouTube` : 'Opens on YouTube'}</div>}
       {!small && (
         <div className="acts">
           <button className={`iconbtn small${liked ? ' on' : ''}`} data-tip="More like this" aria-label="More like this"

@@ -9,9 +9,10 @@ import { getNfl } from './nfl';
 import { SECTIONS, addFeed, buildEdition, listFeeds, refreshFeeds } from './paper';
 import { getHome, getPicks } from './picks';
 import { markAllRead, readerArticles, readerIndex, subscribe } from './reader';
+import { searchYouTube } from './search';
 import { loadSecrets, loadSettings, saveSecrets, saveSettings, secretFlags } from './settings';
 import { cleanLogin, followsAuthUrl, importFollows, listTwitchChannels } from './twitch';
-import { QuotaError, YouTube } from './youtube';
+import { QuotaError, YouTube, YouTubeError } from './youtube';
 
 type Ctx = Deps & { req: Request; url: URL; body: any; token: string | undefined; secure: boolean; origin: string };
 type Handler = (c: Ctx) => Promise<Response> | Response;
@@ -152,6 +153,20 @@ const PRIVATE: Record<string, Handler> = {
       n: p.get('n') ? Number(p.get('n')) : undefined,
       exclude: (p.get('exclude') || '').split(',').filter(Boolean).slice(0, 600),
     }));
+  },
+
+  // Searches all of YouTube. Runs only when asked (Enter, or More results): YouTube allows about 100 a day.
+  'GET /api/search': async (c) => {
+    const q = (c.url.searchParams.get('q') || '').trim();
+    if (!q) return bad('Type something to search for.');
+    const { youtubeKey } = await loadSecrets(c.db);
+    if (!youtubeKey) return bad('Add your YouTube key first (Settings > Sources).');
+    try { return json(await searchYouTube(c, youtubeKey, q, c.url.searchParams.get('page') || '')); }
+    catch (e) {
+      if (e instanceof QuotaError) return bad("Today's free YouTube searches are used up. They start over at midnight Pacific.", 429);
+      if (e instanceof YouTubeError) return bad(`YouTube said: ${e.message}`, 502);
+      throw e;
+    }
   },
 
   'POST /api/event': async (c) => ((await applyEvent(c, c.body || {})) ? json({ ok: true }) : bad('That did not make sense.')),

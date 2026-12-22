@@ -22,6 +22,13 @@ async function channelOf(db: Db, videoId: string): Promise<string | null> {
   return r.rows[0]?.channel_id || null;
 }
 
+/** A video found by searching can be from a channel Static has never heard of. Acting on it adds the channel. */
+async function ensureChannel(db: Db, videoId: string): Promise<void> {
+  await db.query(
+    `insert into channels (id, title, source) select channel_id, channel_title, 'search' from videos where id = $1 and channel_id <> ''
+     on conflict (id) do nothing`, [videoId]);
+}
+
 async function bumpRating(db: Db, channelId: string | null, by: number): Promise<void> {
   if (!channelId) return;
   await db.query('update channels set rating = least(5, greatest(-3, rating + $2)) where id = $1', [channelId, by]);
@@ -30,6 +37,7 @@ async function bumpRating(db: Db, channelId: string | null, by: number): Promise
 async function markSeen(db: Db, videoId: string, now: Date): Promise<void> {
   const r = await db.query(`insert into seen (video_id, at, source) values ($1, $2, 'app') on conflict (video_id) do nothing returning video_id`, [videoId, now]);
   if (r.rows.length === 0) return;
+  await ensureChannel(db, videoId);
   // watching something makes its channel one he watches: it stops being "new to you"
   await db.query(
     `update channels set watch_count = watch_count + 1, recent_count = recent_count + 1, last_watched = $2
@@ -47,11 +55,13 @@ export async function applyEvent(deps: Deps, ev: AppEvent): Promise<boolean> {
     case 'up':
       if (!vid) return false;
       await setState(db, vid, 'vote = 1, skipped = false', [], now);
+      await ensureChannel(db, vid);
       await bumpRating(db, await channelOf(db, vid), 1);
       return true;
     case 'down':
       if (!vid) return false;
       await setState(db, vid, 'vote = -1, skipped = true, later = false', [], now);
+      await ensureChannel(db, vid);
       await bumpRating(db, await channelOf(db, vid), -1);
       return true;
     case 'unvote':
@@ -90,7 +100,8 @@ export async function applyEvent(deps: Deps, ev: AppEvent): Promise<boolean> {
       const id = chan || (vid ? await channelOf(db, vid) : null);
       if (!id) return false;
       await db.query(
-        `insert into channels (id, hidden) values ($1, $2) on conflict (id) do update set hidden = $2`,
+        `insert into channels (id, title, hidden) values ($1, coalesce((select channel_title from videos where channel_id = $1 limit 1), ''), $2)
+         on conflict (id) do update set hidden = $2`,
         [id, ev.type === 'hide_channel']);
       return true;
     }
@@ -105,7 +116,7 @@ export async function applyEvent(deps: Deps, ev: AppEvent): Promise<boolean> {
   }
 }
 
-const VIDEO_COLS = `v.id, v.title, v.channel_id, v.channel_title, v.duration_s, v.published_at, v.views, v.thumb, v.embeddable, v.topics,
+export const VIDEO_COLS = `v.id, v.title, v.channel_id, v.channel_title, v.duration_s, v.published_at, v.views, v.thumb, v.embeddable, v.topics,
   coalesce(c.subscribed, false) as subscribed, coalesce(c.watch_count, 0) as watch_count, coalesce(c.recent_count, 0) as recent_count,
   coalesce(c.rating, 0) as rating, coalesce(s.shown, 0) as shown, coalesce(s.vote, 0) as vote,
   coalesce(s.progress_s, 0) as progress_s, coalesce(s.later, false) as later`;

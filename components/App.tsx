@@ -10,6 +10,7 @@ import Library from './Library';
 import Live from './Live';
 import Paper from './Paper';
 import Reader from './Reader';
+import Search, { SearchBar } from './Search';
 import Player, { type NowPlaying } from './Player';
 import Settings, { applyLook } from './Settings';
 import Watch from './Watch';
@@ -26,12 +27,14 @@ const TABS = [
   { id: 'library', name: 'Library', Icon: LibraryIcon },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
+const SEARCH_HASH = 'search=';
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [bundle, setBundle] = useState<SettingsBundle | null>(null);
   const [tab, setTabState] = useState<TabId>('watch');
+  const [query, setQuery] = useState(''); // what he searched YouTube for; results cover the tab until he picks one
   const [now, setNow] = useState<NowPlaying | null>(null);
   const [settingsAt, setSettingsAt] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
@@ -48,7 +51,14 @@ export default function App() {
 
   const setTab = useCallback((t: TabId) => {
     setTabState(t);
+    setQuery('');
     try { history.replaceState(null, '', t === 'watch' ? location.pathname : `#${t}`); } catch { /* fine */ }
+  }, []);
+
+  const search = useCallback((q: string) => {
+    setQuery(q);
+    mainRef.current?.scrollTo({ top: 0 });
+    try { history.replaceState(null, '', `#${SEARCH_HASH}${encodeURIComponent(q)}`); } catch { /* fine */ }
   }, []);
 
   const checkStatus = useCallback(() => {
@@ -60,6 +70,7 @@ export default function App() {
     checkStatus();
     const hash = location.hash.slice(1);
     if (isTab(hash)) setTabState(hash);
+    else if (hash.startsWith(SEARCH_HASH)) { try { setQuery(decodeURIComponent(hash.slice(SEARCH_HASH.length))); } catch { /* a mangled link */ } }
     const signedOut = () => setStatus((s) => (s ? { ...s, authed: false } : s));
     window.addEventListener('static:signed-out', signedOut);
     return () => window.removeEventListener('static:signed-out', signedOut);
@@ -95,7 +106,7 @@ export default function App() {
   }, []);
 
   const play = useCallback((pick: Pick, queue: Pick[]) => {
-    setNow({ kind: 'video', pick, queue });
+    setNow(pick.live ? { kind: 'ytlive', id: pick.id, title: pick.title, channel: pick.channelTitle } : { kind: 'video', pick, queue });
     mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
   const gone = useCallback((id: string, channelId?: string) => {
@@ -122,7 +133,7 @@ export default function App() {
       <aside className="side">
         <div className="brand"><span className="dot" /> Static</div>
         {TABS.map(({ id, name, Icon }) => (
-          <button key={id} className={`navbtn${tab === id ? ' on' : ''}`} onClick={() => setTab(id)}><Icon className="icon" /> {name}</button>
+          <button key={id} className={`navbtn${tab === id && !query ? ' on' : ''}`} onClick={() => setTab(id)}><Icon className="icon" /> {name}</button>
         ))}
         <span className="grow" />
         <button className="navbtn" onClick={() => setSettingsAt('look')}><Gear className="icon" /> Settings</button>
@@ -131,24 +142,25 @@ export default function App() {
       <main className="main" ref={mainRef}>
         <div className="topbar">
           <div className="brand"><span className="dot" /> Static</div>
-          <span className="grow" />
+          <SearchBar query={query} onSearch={search} onClear={() => { if (query) setTab(tab); }} />
           <button className="iconbtn" onClick={() => setSettingsAt('look')} aria-label="Settings"><Gear className="icon" /></button>
         </div>
         {now && (
           <Player now={now} autoplay={settings.autoplay} onPlay={play} onClose={() => setNow(null)} toast={toast}
             onWatched={(id) => gone(id)} />
         )}
-        {tab === 'watch' && <Watch actions={actions} version={version} openSettings={openSettings} />}
-        {tab === 'live' && <Live playLive={(n) => { setNow(n); mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }} openSettings={openSettings} tz={settings.tz} />}
-        {tab === 'football' && <Football nflLink={settings.nflLink} tz={settings.tz} />}
-        {tab === 'paper' && <Paper actions={actions} openSettings={openSettings} tz={settings.tz} />}
-        {tab === 'reader' && <Reader toast={toast} openSettings={openSettings} />}
-        {tab === 'games' && <Games toast={toast} openSettings={openSettings} />}
-        {tab === 'library' && <Library actions={actions} />}
+        {query && <Search key={query} query={query} actions={actions} hasKey={bundle.has.youtubeKey} openSettings={openSettings} />}
+        {!query && tab === 'watch' && <Watch actions={actions} version={version} openSettings={openSettings} />}
+        {!query && tab === 'live' && <Live playLive={(n) => { setNow(n); mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }} openSettings={openSettings} tz={settings.tz} />}
+        {!query && tab === 'football' && <Football nflLink={settings.nflLink} tz={settings.tz} />}
+        {!query && tab === 'paper' && <Paper actions={actions} openSettings={openSettings} tz={settings.tz} />}
+        {!query && tab === 'reader' && <Reader toast={toast} openSettings={openSettings} />}
+        {!query && tab === 'games' && <Games toast={toast} openSettings={openSettings} />}
+        {!query && tab === 'library' && <Library actions={actions} />}
         <div className="phonenav phone-only">
           <nav className="bottomnav">
             {TABS.map(({ id, name, Icon }) => (
-              <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)} aria-label={name}><Icon className="icon" /><span>{name}</span></button>
+              <button key={id} className={tab === id && !query ? 'on' : ''} onClick={() => setTab(id)} aria-label={name}><Icon className="icon" /><span>{name}</span></button>
             ))}
           </nav>
         </div>

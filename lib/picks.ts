@@ -27,6 +27,7 @@ export async function loadCandidates(db: Db, blockWords: string[]): Promise<Cand
      left join channels c on c.id = v.channel_id
      left join vstate s on s.video_id = v.id
      where v.duration_s >= ${MIN_SECONDS} and v.duration_s <= ${MAX_SECONDS} and v.live_state = 'none'
+       and v.source <> 'lookup'
        and not exists (select 1 from seen where seen.video_id = v.id)
        and coalesce(s.skipped, false) = false and coalesce(s.vote, 0) >= 0
        and coalesce(c.hidden, false) = false
@@ -129,7 +130,7 @@ export async function getHome(deps: Deps, hasKey: boolean): Promise<Home> {
     shelves.push({ ...def, picks });
   }
   const counts = await db.query<any>(
-    `select (select count(*) from videos) as catalog, (select count(*) from channels where not hidden) as channels,
+    `select (select count(*) from videos where source <> 'lookup') as catalog, (select count(*) from channels where not hidden) as channels,
             (select count(*) from seen) as seen`);
   const last = await db.query<any>(`select max(finished_at) as at from gather_log where ok`);
   return {

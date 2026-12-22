@@ -68,6 +68,15 @@ export class YouTube {
     return (data.items || []).map((i: any) => i?.id?.videoId).filter(Boolean);
   }
 
+  /** One page of YouTube's own search, for something the owner typed. Every page costs one of the day's 100 searches. */
+  async find(q: string, pageToken = ''): Promise<{ ids: string[]; next: string | null }> {
+    const params: Record<string, string> = { part: 'id', type: 'video', q, maxResults: '50', order: 'relevance', relevanceLanguage: 'en', regionCode: 'US' };
+    if (pageToken) params.pageToken = pageToken;
+    const data = await this.get('search', params);
+    const ids: string[] = (data.items || []).map((i: any) => i?.id?.videoId).filter(Boolean);
+    return { ids: [...new Set(ids)], next: data.nextPageToken || null };
+  }
+
   /** Finds a channel from what a person would paste: a channel id, an @handle, or a channel link. */
   async resolveChannel(input: string): Promise<{ id: string; title: string } | null> {
     const text = input.trim();

@@ -40,6 +40,11 @@ export function isJunk(v: Pick<Video, 'title' | 'channelTitle' | 'madeForKids' |
   return hasBlockedWord(`${v.title} \n ${v.channelTitle}`, blockWords);
 }
 
+/** YouTube doesn't say what is a Short, so go by the tag their makers put on them. Untagged short clips (songs, trailers) stay. */
+export function isShort(v: Pick<Video, 'title' | 'description' | 'tags' | 'durationS' | 'liveState'>): boolean {
+  return v.liveState === 'none' && v.durationS <= MIN_SECONDS && /#shorts?\b/i.test(`${v.title} ${v.description} ${v.tags}`);
+}
+
 /** The bar a search result has to clear to be kept at all. Videos from his own channels skip the views bar. */
 export function worthKeepingFromSearch(v: Video, blockWords: string[]): boolean {
   return !isJunk(v, blockWords) && v.durationS >= MIN_SECONDS && v.views >= MIN_SEARCH_VIEWS && v.liveState === 'none';
