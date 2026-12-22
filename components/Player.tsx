@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, Maximize2, Minimize2, SkipForward, ThumbsUp, X } from 'lucide-react';
 import { sendEvent, watchUrl, type Pick } from './api';
+import { SaveButton } from './SaveButton';
 
 export type NowPlaying =
   | { kind: 'video'; pick: Pick; queue: Pick[] }
@@ -163,6 +164,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
                 <ThumbsUp className="icon" /> More like this
               </button>
             )}
+            {pick && <SaveButton key={pick.id} pick={pick} toast={toast} text />}
             {upNext.length > 0 && <button className="btn small" onClick={next} data-tip="N"><SkipForward className="icon" /> Next</button>}
             <button className="iconbtn" onClick={() => setTheater(!theater)} data-tip="Theater (T)" aria-label="Theater mode">
               {theater ? <Minimize2 className="icon" /> : <Maximize2 className="icon" />}

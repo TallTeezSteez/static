@@ -101,6 +101,29 @@ body { margin: 0; background: var(--ground); color: var(--ink); font-family: var
 .gate ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
 .gate form { display: grid; gap: var(--sp-3); }
 
+/* ---------- library and the Save dropdown ---------- */
+.library .cluster { align-items: center; }
+.library .rowhead .btn { flex: none; }
+.library .hiddenlist { max-width: 560px; }
+.listtile { display: grid; gap: 4px; align-content: start; min-width: 0; padding: 0; border: 0; border-radius: var(--r-lg); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.listtile b { margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listtile .muted { font-size: var(--fs-xs); }
+.listtile:hover b { color: var(--accent); }
+.listtile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.listtile .cover { display: grid; gap: 2px; aspect-ratio: 16 / 9; border-radius: var(--r-lg); overflow: hidden; background: var(--well); color: var(--overlay); }
+.listtile .cover > .icon { place-self: center; width: 32px; height: 32px; }
+.listtile .cover img { width: 100%; height: 100%; min-height: 0; object-fit: cover; display: block; }
+.listtile .cover.n2, .listtile .cover.n3, .listtile .cover.n4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.listtile .cover.n3, .listtile .cover.n4 { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.listtile .cover.n3 img:first-child { grid-row: 1 / -1; }
+.savemenu { width: 240px; max-height: min(420px, calc(100dvh - 16px)); }
+.savemenu button .icon { flex: none; }
+.savemenu button .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.savemenu button .tick { color: var(--accent); }
+.savemenu .newlist { display: flex; gap: var(--sp-2); padding: 4px; }
+.savemenu .newlist input { flex: 1; min-width: 0; }
+.savemenu .newlist .btn { width: auto; flex: none; }
+
 /* ---------- live ---------- */
 .livecard .thumb .flag.live { background: var(--red); color: var(--accent-ink); }
 .week { display: grid; gap: var(--sp-2); max-width: 760px; }
