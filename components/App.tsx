@@ -4,7 +4,6 @@ import { Gamepad2, Library as LibraryIcon, Newspaper, Rss, PlayCircle, Radio, Se
 import { installDialogKeys } from '@/theme/dialog-keys.js';
 import { get, post, putSettings, type Pick, type SettingsBundle } from './api';
 import { Join, NoDatabase, SignIn } from './Gate';
-import Football from './Football';
 import Games from './Games';
 import Library from './Library';
 import Live from './Live';
@@ -13,6 +12,7 @@ import Reader from './Reader';
 import Search, { SearchBar } from './Search';
 import Player, { type NowPlaying } from './Player';
 import Settings, { applyLook } from './Settings';
+import Sports from './Sports';
 import Watch from './Watch';
 import type { PickActions } from './PickCard';
 
@@ -20,7 +20,7 @@ type Status = { db: boolean; setup: boolean; authed: boolean; error?: string };
 const TABS = [
   { id: 'watch', name: 'Watch', Icon: PlayCircle },
   { id: 'live', name: 'Live', Icon: Radio },
-  { id: 'football', name: 'Football', Icon: Trophy },
+  { id: 'sports', name: 'Sports', Icon: Trophy },
   { id: 'paper', name: 'Paper', Icon: Newspaper },
   { id: 'reader', name: 'Reader', Icon: Rss },
   { id: 'games', name: 'Games', Icon: Gamepad2 },
@@ -70,7 +70,7 @@ export default function App() {
     installDialogKeys();
     checkStatus();
     setInvite(new URLSearchParams(location.search).get('invite'));
-    const hash = location.hash.slice(1);
+    const hash = location.hash.slice(1).replace(/^football$/, 'sports'); // the tab's old name, in case it's bookmarked
     if (isTab(hash)) setTabState(hash);
     else if (hash.startsWith(SEARCH_HASH)) { try { setQuery(decodeURIComponent(hash.slice(SEARCH_HASH.length))); } catch { /* a mangled link */ } }
     const signedOut = () => setStatus((s) => (s ? { ...s, authed: false } : s));
@@ -181,7 +181,7 @@ export default function App() {
         {query && <Search key={query} query={query} actions={actions} hasKey={bundle.has.youtubeKey} openSettings={openSettings} />}
         {!query && tab === 'watch' && <Watch actions={actions} version={version} openSettings={openSettings} />}
         {!query && tab === 'live' && <Live playLive={(n) => { setNow(n); mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }} openSettings={openSettings} tz={settings.tz} />}
-        {!query && tab === 'football' && <Football nflLink={settings.nflLink} tz={settings.tz} />}
+        {!query && tab === 'sports' && <Sports settings={settings} actions={actions} openSettings={openSettings} />}
         {!query && tab === 'paper' && <Paper actions={actions} openSettings={openSettings} tz={settings.tz} />}
         {!query && tab === 'reader' && <Reader toast={toast} openSettings={openSettings} />}
         {!query && tab === 'games' && <Games toast={toast} openSettings={openSettings} />}

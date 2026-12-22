@@ -62,6 +62,11 @@ describe('invite links', () => {
     expect((await call(deps, 'POST', '/api/join', { token, name: 'Alex', password: PW })).status).toBe(200);
   });
 
+  it('points at the public address, whichever one the owner is using', async () => {
+    const live = makeDeps(db, { env: { VERCEL_ENV: 'production', VERCEL_PROJECT_PRODUCTION_URL: 'static.example' } });
+    expect((await call(live, 'POST', '/api/people/invite', { name: 'Sam' }, owner)).body.link).toMatch(/^https:\/\/static\.example\/\?invite=[0-9a-f]{48}$/);
+  });
+
   it('never saves the link itself', async () => {
     const token = await invite();
     expect(JSON.stringify((await db.query('select * from invites')).rows)).not.toContain(token);
@@ -106,7 +111,7 @@ describe('everyone has their own Static', () => {
     await upsertVideos(db, [video({ id: vidId(1), channelId: chanId('A') })], DEFAULT_TOPICS, 'uploads');
     await db.query(`insert into channels (id, title, source, topic) values ($1, 'Chan A', 'default', 'tech')`, [chanId('A')]);
     const sam = await joinAs();
-    await call(deps, 'PUT', '/api/settings', { settings: { theme: 'spruce', hiddenTabs: ['football'] } }, sam);
+    await call(deps, 'PUT', '/api/settings', { settings: { theme: 'spruce', hiddenTabs: ['sports'] } }, sam);
     await call(deps, 'POST', '/api/event', { type: 'down', videoId: vidId(1) }, sam);
     const feeds = (await call(deps, 'GET', '/api/feeds', undefined, sam)).body.feeds;
     await call(deps, 'DELETE', `/api/feeds?id=${feeds[0].id}`, undefined, sam);
@@ -139,9 +144,9 @@ describe('everyone has their own Static', () => {
       .toEqual([{ source: '', title: 'Ars Technica', saved: false, read: false, feed: 'Ars Technica' }]);
   });
 
-  it('starts at Customize with none of the owner\'s watch words', async () => {
+  it('starts at Customize with none of the owner\'s teams or watch words', async () => {
     const { settings } = await settingsOf(await joinAs());
-    expect(settings).toMatchObject({ setupDone: false, watchWords: [] });
+    expect(settings).toMatchObject({ setupDone: false, watchWords: [], teams: [] });
     expect((await settingsOf(owner)).settings.setupDone).toBe(true);
   });
 

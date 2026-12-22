@@ -1,7 +1,10 @@
-import type { Db, Secrets, Settings, Show, Topic } from './types';
+import type { Db, Secrets, Settings, Show, Team, Topic } from './types';
 import { kvGet, kvSet } from './db';
 import { DEFAULT_TOPICS } from './topics';
 import { DEFAULT_BLOCK_WORDS } from './quality';
+import { SPORTS, isLeague } from './leagues';
+
+const MAX_TEAMS = 6;
 
 export const DEFAULT_SHOWS: Show[] = [
   {
@@ -24,6 +27,8 @@ export const DEFAULT_SETTINGS: Settings = {
   topics: DEFAULT_TOPICS,
   shows: DEFAULT_SHOWS,
   nflLink: 'https://www.youtube.com/results?search_query=NFL+Sunday+Ticket',
+  sports: SPORTS.map((s) => s.id),
+  teams: [{ league: 'nfl', id: '21', name: 'Philadelphia Eagles', short: 'Eagles', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/phi.png' }],
   blockWords: DEFAULT_BLOCK_WORDS,
   hiddenTabs: [],
   hiddenTopics: [],
@@ -69,6 +74,14 @@ function cleanShow(s: any): Show | null {
   };
 }
 
+function cleanTeam(t: any): Team | null {
+  const league = str(t?.league, 30) || '';
+  const id = str(t?.id, 12) || '';
+  const name = str(t?.name, 60)?.trim();
+  if (!isLeague(league) || !/^\d+$/.test(id) || !name) return null;
+  return { league, id, name, short: str(t.short, 30)?.trim() || name, logo: /^https:\/\//.test(String(t.logo)) ? String(t.logo).slice(0, 300) : '' };
+}
+
 /** Keeps only known settings, with every value forced into its allowed range. */
 export function mergeSettings(current: Settings, patch: any): Settings {
   const next: Settings = { ...current };
@@ -89,6 +102,12 @@ export function mergeSettings(current: Settings, patch: any): Settings {
   if (Array.isArray(patch.topics)) {
     const topics = patch.topics.map(cleanTopic).filter((t: Topic | null): t is Topic => !!t).slice(0, 20);
     if (topics.length) next.topics = topics;
+  }
+  // an empty list is a real choice for both of these: no sport tabs, or no favorite team
+  if (Array.isArray(patch.sports)) next.sports = SPORTS.map((s) => s.id).filter((id) => patch.sports.includes(id));
+  if (Array.isArray(patch.teams)) {
+    const teams: Team[] = patch.teams.map(cleanTeam).filter((t: Team | null): t is Team => !!t);
+    next.teams = [...new Map(teams.map((t) => [`${t.league}:${t.id}`, t] as const)).values()].slice(0, MAX_TEAMS);
   }
   if (Array.isArray(patch.blockWords)) next.blockWords = [...new Set(strList(patch.blockWords, 300, 1000).map((w) => w.toLowerCase()).filter((w) => w.length <= 60))];
   if (Array.isArray(patch.watchWords)) next.watchWords = [...new Map(strList(patch.watchWords, 50, 60).map((w) => [w.toLowerCase(), w] as const)).values()];

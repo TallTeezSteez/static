@@ -71,7 +71,7 @@ export const RETIRED_FEEDS = [
  * Added in starter version 5: the same news searches through Bing. Unlike Google's, they come with a picture and the
  * article's real address. Google's stay on; a story found by both is printed once, with the picture.
  */
-const bing = (q: string) => `https://www.bing.com/news/search?q=${encodeURIComponent(q).replace(/%20/g, '+')}&format=rss`;
+export const bing = (q: string) => `https://www.bing.com/news/search?q=${encodeURIComponent(q).replace(/%20/g, '+')}&format=rss`;
 export const ADDED_FEEDS_V5: { url: string; title: string; section: string }[] = [
   { url: bing('GTA 6 PC port'), title: 'News with photos: GTA 6 PC port', section: 'portwatch' },
   { url: bing('Whiplash GTA 6'), title: 'News with photos: Whiplash', section: 'portwatch' },
@@ -330,8 +330,8 @@ export function headlineKey(title: string): string {
   return title.toLowerCase().replace(/&[a-z]+;/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 70);
 }
 
-export function dropRepeats(articles: Article[]): Article[] {
-  const kept = new Map<string, Article>();
+export function dropRepeats<T extends { title: string; url: string; image: string }>(articles: T[]): T[] {
+  const kept = new Map<string, T>();
   return articles.filter((a) => {
     const key = headlineKey(a.title);
     const first = (key && kept.get(key)) || kept.get(a.url);
@@ -368,10 +368,10 @@ async function lastVisitBaseline(db: Db, now: Date): Promise<Date | null> {
 }
 
 /** Newest first, but one article per source before any source gets a second, so one busy site can't fill a section. */
-export function spreadSources(articles: Article[], max: number): Article[] {
-  const bySource = new Map<string, Article[]>();
+export function spreadSources<T extends { source: string; publishedAt: string | null }>(articles: T[], max: number): T[] {
+  const bySource = new Map<string, T[]>();
   for (const a of articles) { if (!bySource.has(a.source)) bySource.set(a.source, []); bySource.get(a.source)!.push(a); }
-  const out: Article[] = [];
+  const out: T[] = [];
   for (let round = 0; out.length < max; round++) {
     const row = [...bySource.values()].map((list) => list[round]).filter(Boolean);
     if (row.length === 0) break;
@@ -382,7 +382,7 @@ export function spreadSources(articles: Article[], max: number): Article[] {
 }
 
 /** The big story at the top of a section should have a picture: the newest one that does moves to the front. */
-export function leadWithPhoto(articles: Article[]): Article[] {
+export function leadWithPhoto<T extends { image: string }>(articles: T[]): T[] {
   const i = articles.findIndex((a) => a.image);
   return i <= 0 ? articles : [articles[i], ...articles.slice(0, i), ...articles.slice(i + 1)];
 }

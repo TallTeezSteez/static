@@ -1,8 +1,9 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Info, ListVideo, Newspaper, Palette, Radio, SlidersHorizontal, SquareCheck, Trash2, Users, X } from 'lucide-react';
+import { Info, ListVideo, Newspaper, Palette, Radio, SlidersHorizontal, SquareCheck, Trash2, Trophy, Users, X } from 'lucide-react';
 import themes from '@/theme/themes.json';
-import { ago, api, get, post, putSettings, type FeedRow, type Settings as SettingsData, type SettingsBundle, type Show, type Topic } from './api';
+import { LEAGUES, SPORTS } from '@/lib/leagues';
+import { ago, api, get, post, putSettings, type FeedRow, type Settings as SettingsData, type SettingsBundle, type Show, type Team, type Topic } from './api';
 import { importTakeout, type ImportReport } from './importer';
 import Customize, { AddChannel, AddShelf, type TabInfo } from './Customize';
 import People from './People';
@@ -24,6 +25,7 @@ const SECTIONS = [
   { id: 'picks', name: 'Picks', Icon: SlidersHorizontal },
   { id: 'sources', name: 'Sources', Icon: ListVideo },
   { id: 'live', name: 'Live', Icon: Radio },
+  { id: 'sports', name: 'Sports', Icon: Trophy },
   { id: 'paper', name: 'Paper', Icon: Newspaper },
   { id: 'people', name: 'People', Icon: Users },
   { id: 'about', name: 'About', Icon: Info },
@@ -84,6 +86,7 @@ export default function Settings({ bundle, tabs, section, onSection, onChange, o
             {section === 'picks' && <Picks s={s} save={save} />}
             {section === 'sources' && <Sources owner={bundle.me.owner} has={bundle.has} saveSecrets={saveSecrets} toast={toast} onDataChanged={onDataChanged} />}
             {section === 'live' && <LiveSettings owner={bundle.me.owner} s={s} has={bundle.has} save={save} saveSecrets={saveSecrets} toast={toast} />}
+            {section === 'sports' && <SportsSettings s={s} save={save} />}
             {section === 'paper' && <PaperSettings s={s} sections={bundle.sections} save={save} toast={toast} />}
             {section === 'about' && <About name={bundle.me.name} />}
           </div>
@@ -367,10 +370,62 @@ function LiveSettings({ owner, s, has, save, saveSecrets, toast }: { owner: bool
           setShow({ name: '', url: '', time: '10:00', days: [] });
         }}>Add show</button>
       </div>
+    </>
+  );
+}
+
+/** Which sports get a tab, and the favorite teams that get a page. */
+function SportsSettings({ s, save }: { s: SettingsData; save: SaveFn }) {
+  const [league, setLeague] = useState('nfl');
+  const [teams, setTeams] = useState<Team[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    setTeams(null); setError('');
+    get<{ teams: Team[] }>(`/api/teams?league=${league}`).then((r) => { if (current) setTeams(r.teams); }).catch((e) => { if (current) setError(e.message); });
+    return () => { current = false; };
+  }, [league]);
+  const mine = (t: Team) => s.teams.some((x) => x.league === t.league && x.id === t.id);
+  const full = s.teams.length >= 6;
+
+  return (
+    <>
+      <h3>Sports</h3>
+      <h4>Your teams</h4>
+      <p className="muted">Each team gets its own page: scores, news and videos.</p>
+      {s.teams.map((t) => (
+        <div className="listrow" key={`${t.league}:${t.id}`}>
+          {t.logo && <img src={t.logo} alt="" width={22} height={22} />}
+          <span className="name">{t.name} <span className="muted">· {LEAGUES[t.league]?.name}</span></span>
+          <button className="iconbtn small danger" aria-label={`Remove ${t.name}`} onClick={() => save({ teams: s.teams.filter((x) => x !== t) })}><Trash2 className="icon" /></button>
+        </div>
+      ))}
+      <div className="inline" style={{ marginTop: 10 }}>
+        <select aria-label="League" value={league} onChange={(e) => setLeague(e.target.value)}>
+          {Object.entries(LEAGUES).filter(([, l]) => l.teams).map(([id, l]) => <option key={id} value={id}>{l.name}</option>)}
+        </select>
+        <select className="wide" aria-label="Team" value="" disabled={!teams || full} onChange={(e) => {
+          const t = teams?.find((x) => x.id === e.target.value);
+          if (t) save({ teams: [...s.teams, t] });
+        }}>
+          <option value="">{full ? 'Six teams is the most' : teams ? 'Add a team…' : error ? 'No list right now' : 'Loading teams…'}</option>
+          {teams?.filter((t) => !mine(t)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </div>
+      {error && <div className="notice warn" style={{ marginTop: 8 }}>{error}</div>}
+
+      <h4>Tabs</h4>
+      {SPORTS.map((sp) => (
+        <div className="field" key={sp.id}>
+          <label>{sp.name} {sp.leagues.length > 1 && <div className="hint">{sp.leagues.map((l) => LEAGUES[l].name).join(', ')}</div>}</label>
+          <label className="toggle"><input type="checkbox" aria-label={sp.name} checked={s.sports.includes(sp.id)}
+            onChange={(e) => save({ sports: SPORTS.map((x) => x.id).filter((id) => (id === sp.id ? e.target.checked : s.sports.includes(id))) })} /><span /></label>
+        </div>
+      ))}
 
       <h4>Football</h4>
       <div className="field">
-        <label>Sunday Ticket link <div className="hint">Where the Football tab&apos;s buttons send you.</div></label>
+        <label>Sunday Ticket link <div className="hint">Where the football buttons send you.</div></label>
         <input className="wide" type="url" defaultValue={s.nflLink} onBlur={(e) => { if (e.target.value !== s.nflLink) save({ nflLink: e.target.value }); }} />
       </div>
     </>
@@ -438,7 +493,7 @@ function About({ name }: { name: string }) {
   return (
     <>
       <h3>About</h3>
-      <p className="muted">Static is your own picker, live guide, football board and daily paper. Built with Claude.</p>
+      <p className="muted">Static is your own picker, live guide, scoreboard and daily paper. Built with Claude.</p>
       <div className="field"><label>Channels it knows</label> <span className="muted">{info ? info.total.toLocaleString() : '…'}</span></div>
       <div className="field"><label>Keys <div className="hint">Space play or pause · N next · T theater · R reroll · Ctrl+K commands · Ctrl+, settings</div></label></div>
       <div className="field">

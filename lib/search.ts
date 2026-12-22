@@ -46,7 +46,8 @@ export async function searchYouTube(deps: Deps, key: string, query: string, page
   return { results: await loadResults(deps, ids), next: found.next };
 }
 
-async function loadResults(deps: Deps, ids: string[]): Promise<Pick[]> {
+/** Saved videos as cards, in the order asked for. Watched ones stay and say so. */
+export async function loadResults(deps: Deps, ids: string[]): Promise<Pick[]> {
   if (ids.length === 0) return [];
   const r = await deps.db.query<any>(
     `select ${VIDEO_COLS}, v.live_state, exists (select 1 from seen where seen.video_id = v.id) as seen

@@ -110,6 +110,7 @@ export default function Customize({ bundle, tabs, save, onDataChanged, onSection
 
       <h4>More</h4>
       <div className="inline">
+        <button className="btn" onClick={() => onSection('sports')}>Sports and teams</button>
         <button className="btn" onClick={() => onSection('look')}>Theme</button>
         <button className="btn" onClick={() => onSection('picks')}>Fine-tune shelves</button>
         <button className="btn" onClick={() => onSection('paper')}>Weather and news feeds</button>
