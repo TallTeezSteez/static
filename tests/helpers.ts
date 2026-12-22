@@ -1,7 +1,7 @@
 import { Pool } from 'pg';
 import type { Db, Deps, Fetch, Video } from '@/lib/types';
 import { migrate } from '@/lib/db';
-import { TABLES } from '@/lib/schema';
+import { SHARED_TABLES, TABLES } from '@/lib/schema';
 import { handle } from '@/lib/api';
 
 const URL_TEST = process.env.TEST_DATABASE_URL || 'postgres://postgres@127.0.0.1:5433/static_test';
@@ -13,7 +13,9 @@ export async function testDb(): Promise<Db> {
     pool = new Pool({ connectionString: URL_TEST, max: 3 });
     await migrate(pool as unknown as Db);
   }
-  await pool.query(`truncate ${TABLES.join(', ')} restart identity`);
+  await pool.query(`truncate ${[...TABLES, ...SHARED_TABLES].join(', ')} restart identity`);
+  const left = await pool.query(`select nspname from pg_namespace where nspname ~ '^p_[0-9a-f]{16}$'`);
+  for (const { nspname } of left.rows) await pool.query(`drop schema "${nspname}" cascade`);
   return pool as unknown as Db;
 }
 

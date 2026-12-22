@@ -14,8 +14,9 @@ const TIME_RANGES: Record<TimeBucket, [number, number]> = {
 
 export type PickQuery = { shelf?: string; time?: TimeBucket; n?: number; exclude?: string[]; count?: boolean };
 
-/** Every video that may be offered at all: long enough, not seen, not turned down, channel not hidden, not junk. */
-export async function loadCandidates(db: Db, blockWords: string[]): Promise<Candidate[]> {
+/** Every video that may be offered at all: long enough, not seen, not turned down, channel not hidden, not junk, and not only on shelves that are switched off. */
+export async function loadCandidates(db: Db, blockWords: string[], hiddenTopics: string[] = []): Promise<Candidate[]> {
+  const off = new Set(hiddenTopics);
   const r = await db.query<any>(
     `select v.id, v.title, v.channel_id, v.channel_title, v.duration_s, v.published_at, v.views, v.thumb, v.embeddable, v.topics,
             v.made_for_kids, v.lang,
@@ -36,7 +37,8 @@ export async function loadCandidates(db: Db, blockWords: string[]): Promise<Cand
   );
   return r.rows
     .filter((x) => !isJunk({ title: x.title, channelTitle: x.channel_title, madeForKids: x.made_for_kids, lang: x.lang }, blockWords))
-    .map(rowToCandidate);
+    .map(rowToCandidate)
+    .filter((c) => c.topics.length === 0 || c.topics.some((t) => !off.has(t)));
 }
 
 export function rowToCandidate(x: any): Candidate {
@@ -96,7 +98,7 @@ async function markShown(db: Db, ids: string[], now: Date): Promise<void> {
 
 export async function getPicks(deps: Deps, q: PickQuery): Promise<{ picks: Pick[]; exhausted: boolean }> {
   const settings = await loadSettings(deps.db);
-  const result = selectPicks(await loadCandidates(deps.db, settings.blockWords), q, settings, deps.now(), deps.rng);
+  const result = selectPicks(await loadCandidates(deps.db, settings.blockWords, settings.hiddenTopics), q, settings, deps.now(), deps.rng);
   if (q.count !== false) await markShown(deps.db, result.picks.map((p) => p.id), deps.now());
   return result;
 }
@@ -116,13 +118,13 @@ export const SHELF_COUNT = 20;
 export async function getHome(deps: Deps, hasKey: boolean): Promise<Home> {
   const { db } = deps;
   const settings = await loadSettings(db);
-  const all = await loadCandidates(db, settings.blockWords);
+  const all = await loadCandidates(db, settings.blockWords, settings.hiddenTopics);
   const now = deps.now();
   const tonight = selectPicks(all, { n: TONIGHT_COUNT }, settings, now, deps.rng).picks;
   await markShown(db, tonight.map((p) => p.id), now);
   const onScreen = new Set(tonight.map((p) => p.id));
   const shelves: Home['shelves'] = [];
-  const defs = [...settings.topics.map((t) => ({ id: t.id, name: t.name })), { id: 'regulars', name: 'Your regulars' }];
+  const defs = [...settings.topics.filter((t) => !settings.hiddenTopics.includes(t.id)).map((t) => ({ id: t.id, name: t.name })), { id: 'regulars', name: 'Your regulars' }];
   for (const def of defs) {
     const picks = selectPicks(all, { shelf: def.id, n: SHELF_COUNT, exclude: [...onScreen] }, settings, now, deps.rng).picks;
     if (picks.length === 0) continue;

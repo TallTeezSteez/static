@@ -1,4 +1,8 @@
-export type Db = { query<T = any>(text: string, params?: unknown[]): Promise<{ rows: T[] }> };
+export type Db = {
+  query<T = any>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
+  connect?(): Promise<{ query<T = any>(text: string, params?: unknown[]): Promise<{ rows: T[] }>; release(destroy?: boolean): void }>;
+  owner?: Db; // set on an invited person's handle: the owner's tables, where the keys and the day's search count are
+};
 export type Fetch = typeof fetch;
 
 export type Deps = {
@@ -80,6 +84,10 @@ export type Settings = {
   shows: Show[];
   nflLink: string;
   blockWords: string[]; // a video with one of these in its title or channel name is never offered
+  hiddenTabs: string[]; // tab ids switched off in Customize
+  hiddenTopics: string[]; // shelf ids switched off: no row, no picks, no searches
+  hiddenSections: string[]; // paper and games news sections switched off
+  setupDone: boolean; // false until a newly invited person has been through Customize once
   watchWords: string[]; // a paper story with one of these words in its title goes in Following at the top
 };
 

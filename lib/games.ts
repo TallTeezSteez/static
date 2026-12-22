@@ -150,7 +150,7 @@ export async function buildGames(deps: Deps): Promise<GamesPage> {
   const settings = await loadSettings(db);
   const today = localDay(now, settings.tz);
   const state = await kvGet<{ at: string; error: string | null }>(db, 'games:releases');
-  const sections = SECTIONS.filter((s) => s.page === 'games');
+  const sections = SECTIONS.filter((s) => s.page === 'games' && !settings.hiddenSections.includes(s.id));
   const recent = await db.query<any>(
     `select * from articles where section = any($2::text[]) and coalesce(published_at, fetched_at) > $1
      order by coalesce(published_at, fetched_at) desc limit 600`,

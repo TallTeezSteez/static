@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Gamepad2, Library as LibraryIcon, Newspaper, Rss, PlayCircle, Radio, Settings as Gear, Trophy } from 'lucide-react';
 import { installDialogKeys } from '@/theme/dialog-keys.js';
-import { get, post, type Pick, type SettingsBundle } from './api';
-import { NoDatabase, SignIn } from './Gate';
+import { get, post, putSettings, type Pick, type SettingsBundle } from './api';
+import { Join, NoDatabase, SignIn } from './Gate';
 import Football from './Football';
 import Games from './Games';
 import Library from './Library';
@@ -33,7 +33,8 @@ const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 export default function App() {
   const [status, setStatus] = useState<Status | null>(null);
   const [bundle, setBundle] = useState<SettingsBundle | null>(null);
-  const [tab, setTabState] = useState<TabId>('watch');
+  const [tabWanted, setTabState] = useState<TabId>('watch');
+  const [invite, setInvite] = useState<string | null>(null); // the secret from an invite link, until it's used or passed over
   const [query, setQuery] = useState(''); // what he searched YouTube for; results cover the tab until he picks one
   const [now, setNow] = useState<NowPlaying | null>(null);
   const [settingsAt, setSettingsAt] = useState<string | null>(null);
@@ -68,6 +69,7 @@ export default function App() {
   useEffect(() => {
     installDialogKeys();
     checkStatus();
+    setInvite(new URLSearchParams(location.search).get('invite'));
     const hash = location.hash.slice(1);
     if (isTab(hash)) setTabState(hash);
     else if (hash.startsWith(SEARCH_HASH)) { try { setQuery(decodeURIComponent(hash.slice(SEARCH_HASH.length))); } catch { /* a mangled link */ } }
@@ -76,16 +78,12 @@ export default function App() {
     return () => window.removeEventListener('static:signed-out', signedOut);
   }, [checkStatus]);
 
-  // Once signed in: load settings, then quietly pull in anything new since the last visit.
   useEffect(() => {
-    if (!status?.authed) return;
-    get<SettingsBundle>('/api/settings').then((b) => { setBundle(b); applyLook(b.settings.theme, b.settings.clean); }).catch(() => undefined);
-    post<any>('/api/refresh', { only: 'videos' }).then((r) => {
-      const found = (r.gather?.uploads?.videos || 0) + (r.gather?.search?.videos || 0);
-      if (found > 0) { setVersion((v) => v + 1); toast(`${found} new videos came in`); }
-    }).catch(() => undefined);
-    post<any>('/api/refresh', { only: 'paper' }).then((r) => {
-      if (r.feeds?.added > 0) window.dispatchEvent(new Event('static:paper-updated'));
+    if (!status?.authed || invite) return;
+    get<SettingsBundle>('/api/settings').then((b) => {
+      setBundle(b);
+      applyLook(b.settings.theme, b.settings.clean);
+      if (!b.settings.setupDone) setSettingsAt('customize');
     }).catch(() => undefined);
     const p = new URLSearchParams(location.search).get('twitch');
     if (p) {
@@ -93,7 +91,33 @@ export default function App() {
       setTab('live');
       history.replaceState(null, '', '/#live');
     }
-  }, [status?.authed, toast, setTab]);
+  }, [status?.authed, invite, toast, setTab]);
+
+  // Then quietly pull in anything new since the last visit. Someone new picks their shelves first, so Static looks for the right things.
+  const ready = !!status?.authed && !!bundle?.settings.setupDone;
+  useEffect(() => {
+    if (!ready) return;
+    post<any>('/api/refresh', { only: 'videos' }).then((r) => {
+      const found = (r.gather?.uploads?.videos || 0) + (r.gather?.search?.videos || 0);
+      if (found > 0) { setVersion((v) => v + 1); toast(`${found} new videos came in`); }
+    }).catch(() => undefined);
+    post<any>('/api/refresh', { only: 'paper' }).then((r) => {
+      if (r.feeds?.added > 0) window.dispatchEvent(new Event('static:paper-updated'));
+    }).catch(() => undefined);
+  }, [ready, toast]);
+
+  const closeSettings = useCallback(() => {
+    setSettingsAt(null);
+    if (!bundle || bundle.settings.setupDone) return;
+    putSettings({ setupDone: true })
+      .then((r) => { if (r) setBundle((b) => (b ? { ...b, ...r } : b)); }).catch((e) => toast((e as Error).message));
+  }, [bundle, toast]);
+  const leaveInvite = useCallback(() => {
+    history.replaceState(null, '', location.pathname);
+    setInvite(null);
+    setBundle(null);
+    checkStatus();
+  }, [checkStatus]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -115,16 +139,21 @@ export default function App() {
 
   if (!status) return <div className="gate"><span className="spinner" /></div>;
   if (!status.db) return <NoDatabase reason={status.error} />;
+  if (invite && status.setup) return <Join token={invite} onDone={leaveInvite} />;
   if (!status.setup || !status.authed) return <SignIn firstRun={!status.setup} onDone={checkStatus} />;
   if (!bundle) return <div className="gate"><span className="spinner" /></div>;
 
   const actions: PickActions = { play, gone, toast };
   const openSettings = (section: string) => setSettingsAt(section);
   const { settings } = bundle;
+  const shown = TABS.filter((t) => !settings.hiddenTabs.includes(t.id));
+  const tabs = shown.length ? shown : [...TABS];
+  const tab = tabs.some((t) => t.id === tabWanted) ? tabWanted : tabs[0].id; // the open page was just switched off
   const commands = [
-    ...TABS.map((t) => ({ name: `Go to ${t.name}`, run: () => setTab(t.id) })),
+    ...tabs.map((t) => ({ name: `Go to ${t.name}`, run: () => setTab(t.id) })),
     { name: 'Settings', run: () => setSettingsAt('look') },
     { name: 'Settings: add your YouTube key or import', run: () => setSettingsAt('sources') },
+    { name: 'Customize what shows up', run: () => setSettingsAt('customize') },
     { name: 'Close the player', run: () => setNow(null) },
   ];
 
@@ -132,7 +161,7 @@ export default function App() {
     <div className="shell">
       <aside className="side">
         <div className="brand"><span className="dot" /> Static</div>
-        {TABS.map(({ id, name, Icon }) => (
+        {tabs.map(({ id, name, Icon }) => (
           <button key={id} className={`navbtn${tab === id && !query ? ' on' : ''}`} onClick={() => setTab(id)}><Icon className="icon" /> {name}</button>
         ))}
         <span className="grow" />
@@ -159,7 +188,7 @@ export default function App() {
         {!query && tab === 'library' && <Library actions={actions} />}
         <div className="phonenav phone-only">
           <nav className="bottomnav">
-            {TABS.map(({ id, name, Icon }) => (
+            {tabs.map(({ id, name, Icon }) => (
               <button key={id} className={tab === id && !query ? 'on' : ''} onClick={() => setTab(id)} aria-label={name}><Icon className="icon" /><span>{name}</span></button>
             ))}
           </nav>
@@ -167,8 +196,8 @@ export default function App() {
       </main>
 
       {settingsAt && (
-        <Settings bundle={bundle} section={settingsAt} onSection={setSettingsAt} onChange={setBundle} toast={toast}
-          onClose={() => setSettingsAt(null)} onDataChanged={() => setVersion((v) => v + 1)} />
+        <Settings bundle={bundle} tabs={TABS.map(({ id, name }) => ({ id, name }))} section={settingsAt} onSection={setSettingsAt} onChange={setBundle} toast={toast}
+          onClose={closeSettings} onDataChanged={() => setVersion((v) => v + 1)} />
       )}
       {palette && <Palette commands={commands} onClose={() => setPalette(false)} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
