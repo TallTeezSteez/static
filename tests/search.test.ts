@@ -62,6 +62,30 @@ describe('searching YouTube', () => {
     expect(await kvGet(db, 'search:day')).toMatchObject({ n: 2 });
   });
 
+  it('passes the sort and upload date on to YouTube, and keeps each combination apart', async () => {
+    const asked = () => new URL(net.calls.filter((u) => u.includes('/search?')).at(-1)!).searchParams;
+    await search('q=x');
+    expect([asked().get('order'), asked().get('publishedAfter')]).toEqual(['relevance', null]);
+    await search('q=x&sort=viewCount&when=week');
+    expect([asked().get('order'), asked().get('publishedAfter')]).toEqual(['viewCount', '2026-11-08T20:00:00.000Z']);
+    await search('q=x&sort=viewCount&when=week');
+    expect(searches()).toBe(2);
+    await search('q=x&sort=bogus&when=toString'); // unknown filters are the plain search, already answered
+    expect(searches()).toBe(2);
+  });
+
+  it('asks for the same stretch of time on page two, and forgets newest-first sooner', async () => {
+    const at = (ms: number) => { deps.now = () => new Date(NOW.getTime() + ms); };
+    await search('q=x&sort=date&when=today');
+    at(10 * 60_000);
+    await search('q=x&sort=date&when=today&page=PAGE2');
+    const after = net.calls.filter((u) => u.includes('/search?')).map((u) => new URL(u).searchParams.get('publishedAfter'));
+    expect(after).toEqual(['2026-11-14T20:00:00.000Z', '2026-11-14T20:00:00.000Z']);
+    at(2 * 3600_000);
+    await search('q=x&sort=date&when=today');
+    expect(searches()).toBe(3);
+  });
+
   it('leaves out tagged Shorts, keeps short clips and marks live streams', async () => {
     details[vidId(1)] = { duration: 'PT40S', description: 'wow #shorts' };
     details[vidId(2)] = { duration: 'PT40S' };

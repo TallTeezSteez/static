@@ -3,7 +3,7 @@
 A picker, live guide, scoreboard and daily paper. One page to open instead of YouTube.
 
 - **Watch:** Tonight's picks with Reroll, shelves by topic, no Shorts, nothing already seen. Learns from thumbs.
-- **Search:** the bar at the top searches all of YouTube and plays it here. About 100 searches a day are free, shared with the daily gather.
+- **Search:** the bar at the top searches all of YouTube and plays it here. Sort by relevance, newest or views, and narrow by upload date or length. About 100 searches a day are free, shared with the daily gather.
 - **Live:** who's live on YouTube and Twitch, plus the week of regular shows.
 - **Sports:** a tab each for football, baseball, NHL, soccer and basketball (switch any off in Settings > Sports), with live scores from ESPN's free feed. Football keeps red-zone games lit up and one click to the game on YouTube. Each favorite team gets a page: record, games, news and videos.
 - **Paper:** a daily front page from RSS feeds, with videos mixed in and the weather.

@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Search as Glass, X } from 'lucide-react';
-import { get, type Pick, type SearchPage } from './api';
+import { get, type Pick, type SearchPage, type SearchSort, type SearchWhen } from './api';
 import { PickCard, type PickActions } from './PickCard';
 
 /** The search pill at the top of every page. It searches on Enter, not while typing: each search counts against the day's 100. */
@@ -39,6 +39,12 @@ export function SearchBar({ query, onSearch, onClear }: { query: string; onSearc
   );
 }
 
+const SORTS: { id: SearchSort; label: string }[] = [
+  { id: 'relevance', label: 'Most relevant' }, { id: 'date', label: 'Newest first' }, { id: 'viewCount', label: 'Most views' },
+];
+const WHENS: { id: SearchWhen; label: string }[] = [
+  { id: 'any', label: 'Any time' }, { id: 'today', label: 'Today' }, { id: 'week', label: 'This week' }, { id: 'month', label: 'This month' }, { id: 'year', label: 'This year' },
+];
 type Length = 'any' | 'mid' | 'long';
 const LENGTHS: { id: Length; label: string; min: number }[] = [
   { id: 'any', label: 'Any length', min: 0 }, { id: 'mid', label: 'Over 3 min', min: 180 }, { id: 'long', label: 'Over 20 min', min: 1200 },
@@ -53,24 +59,28 @@ export default function Search({ query, actions, hasKey, openSettings }: Props) 
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
   const [length, setLength] = useState<Length>('any');
-  const alive = useRef(true);
+  const [sort, setSort] = useState<SearchSort>('relevance');
+  const [when, setWhen] = useState<SearchWhen>('any');
+  const asked = useRef(0); // goes up with every request, so a slow answer to old filters is thrown away
 
   const load = useCallback(async (page: string) => {
+    const ask = ++asked.current;
     setBusy(true);
     setError('');
     try {
-      const r = await get<SearchPage>(`/api/search?${new URLSearchParams({ q: query, page })}`);
-      if (!alive.current) return;
+      const r = await get<SearchPage>(`/api/search?${new URLSearchParams({ q: query, sort, when, page })}`);
+      if (ask !== asked.current) return;
       setResults((old) => { const have = new Set(old.map((p) => p.id)); return [...old, ...r.results.filter((p) => !have.has(p.id))]; });
       setNext(r.next);
-    } catch (e) { if (alive.current) setError((e as Error).message); }
-    if (alive.current) setBusy(false);
-  }, [query]);
+    } catch (e) { if (ask === asked.current) setError((e as Error).message); }
+    if (ask === asked.current) setBusy(false);
+  }, [query, sort, when]);
 
   useEffect(() => {
-    alive.current = true;
+    setResults([]);
+    setNext(null);
     if (hasKey) load('');
-    return () => { alive.current = false; };
+    return () => { asked.current += 1; };
   }, [load, hasKey]);
 
   const onYouTube = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
@@ -86,8 +96,16 @@ export default function Search({ query, actions, hasKey, openSettings }: Props) 
     <div className="page">
       <div className="pagehead">
         <h1>{query}</h1>
-        <div className="segmented">
-          {LENGTHS.map((l) => <button key={l.id} className={length === l.id ? 'on' : ''} onClick={() => setLength(l.id)}>{l.label}</button>)}
+        <div className="filters">
+          <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as SearchSort)}>
+            {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+          </select>
+          <select aria-label="Uploaded" value={when} onChange={(e) => setWhen(e.target.value as SearchWhen)}>
+            {WHENS.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
+          </select>
+          <select aria-label="Length" value={length} onChange={(e) => setLength(e.target.value as Length)}>
+            {LENGTHS.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
+          </select>
         </div>
       </div>
       {!hasKey && (
@@ -101,7 +119,7 @@ export default function Search({ query, actions, hasKey, openSettings }: Props) 
       )}
       {busy && hasKey && <div className="center"><span className="spinner" /></div>}
       {!busy && !error && shown.length === 0 && (
-        <div className="muted">{results.length ? 'Nothing that long in these results.' : 'YouTube found nothing for that. Try other words.'}</div>
+        <div className="muted">{results.length ? 'Nothing that long in these results.' : when !== 'any' ? 'Nothing from that stretch of time. Try a longer one.' : 'YouTube found nothing for that. Try other words.'}</div>
       )}
       {!busy && next && <div className="rowhead"><button className="btn" onClick={() => load(next)}>More results</button></div>}
     </div>
