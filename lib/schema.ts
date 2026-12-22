@@ -1,12 +1,11 @@
+/** Everyone's own tables: the owner's, and a copy for each person they invite. */
 export const TABLES = [
-  'kv', 'sessions', 'channels', 'videos', 'seen', 'vstate', 'twitch_channels', 'feeds', 'articles', 'gather_log', 'releases',
+  'kv', 'channels', 'videos', 'seen', 'vstate', 'twitch_channels', 'feeds', 'articles', 'gather_log', 'releases',
 ];
 
 export const SCHEMA = `
 create table if not exists kv (
   key text primary key, value jsonb not null, updated_at timestamptz not null default now());
-create table if not exists sessions (
-  token text primary key, created_at timestamptz not null, expires_at timestamptz not null);
 create table if not exists channels (
   id text primary key, title text not null default '', source text not null default 'manual',
   subscribed boolean not null default false, watch_count int not null default 0, recent_count int not null default 0,
@@ -49,4 +48,19 @@ create table if not exists releases (
   game_id int not null, day text not null, name text not null, url text not null default '', cover text not null default '',
   hypes int not null default 0, platforms text[] not null default '{}', label text not null default '', exact boolean not null default true,
   fetched_at timestamptz not null default now(), primary key (game_id, day));
+`;
+
+export const SHARED_TABLES = ['sessions', 'people', 'invites'];
+
+/** Who can sign in. There is one set of these, next to the owner's tables. */
+export const SHARED_SCHEMA = `
+create table if not exists sessions (
+  token text primary key, created_at timestamptz not null, expires_at timestamptz not null);
+alter table sessions add column if not exists person text;
+create table if not exists people (
+  id text primary key, name text not null, name_key text unique not null, salt text not null, hash text not null,
+  created_at timestamptz not null, last_seen timestamptz);
+create table if not exists invites (
+  token_hash text primary key, name text not null, person text, created_at timestamptz not null,
+  expires_at timestamptz not null, used_at timestamptz);
 `;

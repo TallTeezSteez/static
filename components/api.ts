@@ -40,7 +40,23 @@ export function sendEvent(ev: { type: string; videoId?: string; channelId?: stri
   post('/api/event', ev).catch(() => undefined);
 }
 
-export type SettingsBundle = { settings: Settings; has: { youtubeKey: boolean; twitch: boolean }; sections: { id: string; name: string }[] };
+export type SettingsBundle = { settings: Settings; has: { youtubeKey: boolean; twitch: boolean }; sections: { id: string; name: string; page?: string }[]; me: { owner: boolean; name: string } };
+
+let lastPut: Promise<unknown> = Promise.resolve();
+let putsWaiting = 0;
+/**
+ * Saves changed settings one at a time, so flipping several switches quickly can't have two saves overwrite each other.
+ * Gives back what the server now has, or null when a newer change is still on its way (then this answer is already old).
+ */
+export function putSettings(patch: Partial<Settings>): Promise<Partial<SettingsBundle> | null> {
+  putsWaiting += 1;
+  const mine = lastPut.then(() => api<Partial<SettingsBundle>>('PUT', '/api/settings', { settings: patch }))
+    .finally(() => { putsWaiting -= 1; });
+  lastPut = mine.catch(() => undefined);
+  return mine.then((r) => (putsWaiting === 0 ? r : null));
+}
+/** Resolves once every settings change made so far has been saved (or has failed). */
+export const settingsSaved = () => lastPut;
 
 export function ago(iso: string | null, now = Date.now()): string {
   if (!iso) return '';

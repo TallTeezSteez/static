@@ -131,7 +131,7 @@ export async function addStarterChannels(deps: Deps, yt: YouTube, list = STARTER
   return added;
 }
 
-async function gatherUploads(deps: Deps, yt: YouTube, topics: Topic[]): Promise<{ channels: number; videos: number; error?: string }> {
+async function gatherUploads(deps: Deps, yt: YouTube, topics: Topic[], hiddenTopics: string[]): Promise<{ channels: number; videos: number; error?: string }> {
   const { db } = deps;
   let error: string | undefined;
   try { await addStarterChannels(deps, yt); } catch (e) { if (e instanceof QuotaError) error = e.message; /* anything else: try again next run */ }
@@ -139,8 +139,10 @@ async function gatherUploads(deps: Deps, yt: YouTube, topics: Topic[]): Promise<
     `select id from channels
      where not hidden and rating > -3
        and (subscribed or watch_count > 0 or rating > 0 or source in ('manual', 'default'))
+       and not (source = 'default' and topic = any($1::text[]) and not subscribed and watch_count = 0 and rating <= 0)
      order by subscribed desc, recent_count desc, rating desc, watch_count desc, id
      limit ${MAX_CHANNELS}`,
+    [hiddenTopics], // a starter channel nobody asked for isn't worth checking while its shelf is off
   );
   const ids: string[] = [];
   let done = 0;
@@ -189,10 +191,11 @@ function quotaDay(now: Date): string {
 
 type SearchDay = { day: string; n: number };
 
+/** The day's searches are counted in one place for everyone, because everyone uses the owner's key. */
 async function addSearches(db: Db, now: Date, add: number, atLeast: number): Promise<void> {
   const day = quotaDay(now);
   // in one statement, so a search typed while a gather is running isn't lost from the count
-  await db.query(
+  await (db.owner ?? db).query(
     `insert into kv (key, value) values ('search:day', jsonb_build_object('day', $1::text, 'n', greatest($2::int, $3::int)))
      on conflict (key) do update set updated_at = now(), value = jsonb_build_object('day', $1::text, 'n',
        greatest($3::int, $2::int + case when kv.value->>'day' = $1::text then (kv.value->>'n')::int else 0 end))`,
@@ -203,13 +206,15 @@ export const countSearch = (db: Db, now: Date) => addSearches(db, now, 1, 0);
 /** YouTube says the day's searches are gone: nothing else should try until tomorrow. */
 export const spendSearches = (db: Db, now: Date) => addSearches(db, now, 0, SEARCH_DAILY_CAP);
 
-async function gatherSearch(deps: Deps, yt: YouTube, topics: Topic[], blockWords: string[]): Promise<{ queries: number; videos: number; error?: string; skipped?: string }> {
+async function gatherSearch(deps: Deps, yt: YouTube, topics: Topic[], hiddenTopics: string[], blockWords: string[]): Promise<{ queries: number; videos: number; error?: string; skipped?: string }> {
   const { db } = deps;
   const now = deps.now();
   const day = quotaDay(now);
-  const saved0 = await kvGet<SearchDay>(db, 'search:day');
+  const saved0 = await kvGet<SearchDay>(db.owner ?? db, 'search:day');
   const usedToday = saved0 && saved0.day === day ? saved0.n : 0;
-  const plan = searchPlan(topics, now).slice(0, Math.max(0, SEARCH_DAILY_CAP - usedToday));
+  // people the owner invited stop one full run short, so the owner's own morning run always has room
+  const cap = db.owner ? SEARCH_DAILY_CAP - MAX_SEARCHES_PER_DAY : SEARCH_DAILY_CAP;
+  const plan = searchPlan(topics.filter((t) => !hiddenTopics.includes(t.id)), now).slice(0, Math.max(0, cap - usedToday));
   if (plan.length === 0) return { queries: 0, videos: 0, skipped: 'search-limit' };
 
   const after = new Date(now.getTime() - SEARCH_WINDOW_DAYS * 86400_000);
@@ -283,7 +288,7 @@ export async function runGather(deps: Deps, opts: { force?: boolean; kinds?: ('u
   const secrets = await loadSecrets(db);
   if (!secrets.youtubeKey) return { skipped: ['no-key'] };
   const yt = new YouTube(secrets.youtubeKey, deps.fetch);
-  const { topics, blockWords } = await loadSettings(db);
+  const { topics, blockWords, hiddenTopics } = await loadSettings(db);
   if ((await kvGet<number>(db, 'classify:version')) !== CLASSIFY_VERSION) {
     await reclassifyCatalog(db, topics);
     await kvSet(db, 'classify:version', CLASSIFY_VERSION);
@@ -301,10 +306,10 @@ export async function runGather(deps: Deps, opts: { force?: boolean; kinds?: ('u
     let error: string | undefined;
     try {
       if (kind === 'uploads') {
-        const r = await gatherUploads(deps, yt, topics);
+        const r = await gatherUploads(deps, yt, topics, hiddenTopics);
         result.uploads = { channels: r.channels, videos: r.videos }; detail = result.uploads; error = r.error;
       } else {
-        const r = await gatherSearch(deps, yt, topics, blockWords);
+        const r = await gatherSearch(deps, yt, topics, hiddenTopics, blockWords);
         if (r.skipped) { result.skipped.push(r.skipped); continue; } // the day's searches are spent: not a failure, nothing to log
         result.search = { queries: r.queries, videos: r.videos }; detail = result.search; error = r.error;
       }

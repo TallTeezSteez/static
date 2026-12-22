@@ -1,13 +1,16 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Info, ListVideo, Newspaper, Palette, Radio, SlidersHorizontal, Trash2, Trophy, X } from 'lucide-react';
+import { Info, ListVideo, Newspaper, Palette, Radio, SlidersHorizontal, SquareCheck, Trash2, Trophy, Users, X } from 'lucide-react';
 import themes from '@/theme/themes.json';
 import { LEAGUES, SPORTS } from '@/lib/leagues';
-import { ago, api, get, post, type FeedRow, type Settings as SettingsData, type SettingsBundle, type Show, type Team, type Topic } from './api';
+import { ago, api, get, post, putSettings, type FeedRow, type Settings as SettingsData, type SettingsBundle, type Show, type Team, type Topic } from './api';
 import { importTakeout, type ImportReport } from './importer';
+import Customize, { AddChannel, AddShelf, type TabInfo } from './Customize';
+import People from './People';
 
 type Props = {
   bundle: SettingsBundle;
+  tabs: TabInfo[];
   section: string;
   onSection: (s: string) => void;
   onChange: (b: SettingsBundle) => void;
@@ -18,11 +21,13 @@ type Props = {
 
 const SECTIONS = [
   { id: 'look', name: 'Look', Icon: Palette },
+  { id: 'customize', name: 'Customize', Icon: SquareCheck },
   { id: 'picks', name: 'Picks', Icon: SlidersHorizontal },
   { id: 'sources', name: 'Sources', Icon: ListVideo },
   { id: 'live', name: 'Live', Icon: Radio },
   { id: 'sports', name: 'Sports', Icon: Trophy },
   { id: 'paper', name: 'Paper', Icon: Newspaper },
+  { id: 'people', name: 'People', Icon: Users },
   { id: 'about', name: 'About', Icon: Info },
 ];
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -42,13 +47,13 @@ export function applyLook(themeId: string, clean: boolean): void {
   } catch { /* private mode: the look still applies for this visit */ }
 }
 
-export default function Settings({ bundle, section, onSection, onChange, onClose, onDataChanged, toast }: Props) {
+export default function Settings({ bundle, tabs, section, onSection, onChange, onClose, onDataChanged, toast }: Props) {
   const s = bundle.settings;
 
   // Every change applies right away and is saved. No Save button (theme/SETTINGS.md).
   const save = useCallback(async (patch: Partial<SettingsData>) => {
     onChange({ ...bundle, settings: { ...bundle.settings, ...patch } });
-    try { onChange(await api<SettingsBundle>('PUT', '/api/settings', { settings: patch }).then((r) => ({ ...bundle, ...r }))); }
+    try { const r = await putSettings(patch); if (r) onChange({ ...bundle, ...r }); }
     catch (e) { toast((e as Error).message); }
   }, [bundle, onChange, toast]);
 
@@ -70,18 +75,20 @@ export default function Settings({ bundle, section, onSection, onChange, onClose
         <header>Settings <span className="grow" /> <button className="iconbtn" onClick={onClose} aria-label="Close"><X className="icon" /></button></header>
         <div className="cols">
           <nav>
-            {SECTIONS.map(({ id, name, Icon }) => (
+            {SECTIONS.filter((x) => x.id !== 'people' || bundle.me.owner).map(({ id, name, Icon }) => (
               <button key={id} className={`navbtn${section === id ? ' on' : ''}`} onClick={() => onSection(id)}><Icon className="icon" /> {name}</button>
             ))}
           </nav>
           <div className="setpane">
             {section === 'look' && <Look s={s} save={save} />}
+            {section === 'customize' && <Customize bundle={bundle} tabs={tabs} save={save} onDataChanged={onDataChanged} onSection={onSection} onDone={onClose} toast={toast} />}
+            {section === 'people' && bundle.me.owner && <People toast={toast} />}
             {section === 'picks' && <Picks s={s} save={save} />}
-            {section === 'sources' && <Sources has={bundle.has} saveSecrets={saveSecrets} toast={toast} onDataChanged={onDataChanged} />}
-            {section === 'live' && <LiveSettings s={s} has={bundle.has} save={save} saveSecrets={saveSecrets} toast={toast} />}
+            {section === 'sources' && <Sources owner={bundle.me.owner} has={bundle.has} saveSecrets={saveSecrets} toast={toast} onDataChanged={onDataChanged} />}
+            {section === 'live' && <LiveSettings owner={bundle.me.owner} s={s} has={bundle.has} save={save} saveSecrets={saveSecrets} toast={toast} />}
             {section === 'sports' && <SportsSettings s={s} save={save} />}
             {section === 'paper' && <PaperSettings s={s} sections={bundle.sections} save={save} toast={toast} />}
-            {section === 'about' && <About />}
+            {section === 'about' && <About name={bundle.me.name} />}
           </div>
         </div>
       </div>
@@ -159,7 +166,6 @@ function TopicCard({ topic, onSave, onRemove }: { topic: Topic; onSave: (t: Topi
 
 function Picks({ s, save }: { s: SettingsData; save: SaveFn }) {
   const [mix, setMix] = useState(Math.round(s.mixNew * 100));
-  const [name, setName] = useState('');
   const [blocked, setBlocked] = useState(s.blockWords.join(', '));
   const setTopic = (i: number, t: Topic | null) => save({ topics: t ? s.topics.map((x, j) => (j === i ? t : x)) : s.topics.filter((_, j) => j !== i) });
   return (
@@ -179,26 +185,17 @@ function Picks({ s, save }: { s: SettingsData; save: SaveFn }) {
         onBlur={() => save({ blockWords: blocked.split(',').map((w) => w.trim()).filter(Boolean) })} />
       <h4>Shelves</h4>
       {s.topics.map((t, i) => <TopicCard key={t.id} topic={t} onSave={(next) => setTopic(i, next)} onRemove={() => setTopic(i, null)} />)}
-      <div className="inline">
-        <input type="text" placeholder="New shelf name, like Woodworking" value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn" disabled={!name.trim()} onClick={() => {
-          const id = name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24) || `shelf${s.topics.length}`;
-          if (s.topics.some((t) => t.id === id)) return;
-          save({ topics: [...s.topics, { id, name: name.trim(), keywords: [name.trim().toLowerCase()], queries: [name.trim().toLowerCase()], minMinutes: 8 }] });
-          setName('');
-        }}>Add shelf</button>
-      </div>
+      <AddShelf topics={s.topics} save={(topics) => save({ topics })} />
     </>
   );
 }
 
-function Sources({ has, saveSecrets, toast, onDataChanged }: { has: SettingsBundle['has']; saveSecrets: (s: Record<string, string>) => Promise<void>; toast: (m: string) => void; onDataChanged: () => void }) {
+function Sources({ owner, has, saveSecrets, toast, onDataChanged }: { owner: boolean; has: SettingsBundle['has']; saveSecrets: (s: Record<string, string>) => Promise<void>; toast: (m: string) => void; onDataChanged: () => void }) {
   const [key, setKey] = useState('');
   const [keyMsg, setKeyMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [step, setStep] = useState('');
   const [report, setReport] = useState<ImportReport | null>(null);
   const [importError, setImportError] = useState('');
-  const [channel, setChannel] = useState('');
   const [log, setLog] = useState<{ runs: any[]; importedAt: string | null } | null>(null);
   const [busy, setBusy] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -241,8 +238,9 @@ function Sources({ has, saveSecrets, toast, onDataChanged }: { has: SettingsBund
   return (
     <>
       <h3>Sources</h3>
-      <p className="muted">Where your videos come from: a free YouTube key to look things up, your YouTube export so Static knows your channels, and any channels you add by hand.</p>
+      <p className="muted">Where your videos come from: {owner ? 'a free YouTube key to look things up, ' : ''}your YouTube export so Static knows your channels, and any channels you add by hand.</p>
 
+      {owner && <>
       <div className="field"><label>YouTube key <div className="hint">Free from Google. Lets Static look up new videos.</div></label> <span className={`pill ${has.youtubeKey ? 'ok' : 'warn'}`}>{has.youtubeKey ? 'Saved' : 'Needed'}</span></div>
       {!has.youtubeKey && (
         <ol className="steps">
@@ -259,6 +257,7 @@ function Sources({ has, saveSecrets, toast, onDataChanged }: { has: SettingsBund
         <button className="btn" disabled={!key.trim() || busy === 'key'} onClick={saveKey}>{busy === 'key' ? <span className="spinner" /> : null} Save key</button>
       </div>
       {keyMsg && <div className={`notice ${keyMsg.ok ? 'ok' : 'err'}`} style={{ marginTop: 8 }}>{keyMsg.text}</div>}
+      </>}
 
       <h4>Your YouTube export</h4>
       <div className="field">
@@ -276,15 +275,7 @@ function Sources({ has, saveSecrets, toast, onDataChanged }: { has: SettingsBund
       )}
 
       <h4>Add a channel by hand</h4>
-      <div className="inline">
-        <input type="text" placeholder="Paste a channel link or @handle" value={channel} onChange={(e) => setChannel(e.target.value)} />
-        <button className="btn" disabled={!channel.trim() || busy === 'channel'} onClick={async () => {
-          setBusy('channel');
-          try { const r = await post<any>('/api/channels', { input: channel }); toast(`Added ${r.channel.title}`); setChannel(''); onDataChanged(); }
-          catch (e) { toast((e as Error).message); }
-          setBusy('');
-        }}>Add</button>
-      </div>
+      <AddChannel toast={toast} onAdded={onDataChanged} />
 
       <h4>Updates</h4>
       <div className="field">
@@ -302,7 +293,7 @@ function Sources({ has, saveSecrets, toast, onDataChanged }: { has: SettingsBund
   );
 }
 
-function LiveSettings({ s, has, save, saveSecrets, toast }: { s: SettingsData; has: SettingsBundle['has']; save: SaveFn; saveSecrets: (x: Record<string, string>) => Promise<void>; toast: (m: string) => void }) {
+function LiveSettings({ owner, s, has, save, saveSecrets, toast }: { owner: boolean; s: SettingsData; has: SettingsBundle['has']; save: SaveFn; saveSecrets: (x: Record<string, string>) => Promise<void>; toast: (m: string) => void }) {
   const [id, setId] = useState('');
   const [secret, setSecret] = useState('');
   const [login, setLogin] = useState('');
@@ -315,6 +306,7 @@ function LiveSettings({ s, has, save, saveSecrets, toast }: { s: SettingsData; h
   return (
     <>
       <h3>Live</h3>
+      {owner && <>
       <div className="field"><label>Twitch keys <div className="hint">Free from Twitch. Lets Static see who&apos;s live.</div></label> <span className={`pill ${has.twitch ? 'ok' : 'warn'}`}>{has.twitch ? 'Saved' : 'Needed'}</span></div>
       {!has.twitch && (
         <ol className="steps">
@@ -333,6 +325,7 @@ function LiveSettings({ s, has, save, saveSecrets, toast }: { s: SettingsData; h
           try { await saveSecrets({ twitchId: id, twitchSecret: secret }); setId(''); setSecret(''); toast('Twitch keys saved'); } catch (e) { toast((e as Error).message); }
         }}>Save keys</button>
       </div>
+      </>}
 
       <h4>Twitch channels</h4>
       <div className="field">
@@ -494,7 +487,7 @@ function PaperSettings({ s, sections, save, toast }: { s: SettingsData; sections
   );
 }
 
-function About() {
+function About({ name }: { name: string }) {
   const [info, setInfo] = useState<{ channels: any[]; total: number } | null>(null);
   useEffect(() => { get('/api/channels').then(setInfo).catch(() => undefined); }, []);
   return (
@@ -504,7 +497,7 @@ function About() {
       <div className="field"><label>Channels it knows</label> <span className="muted">{info ? info.total.toLocaleString() : '…'}</span></div>
       <div className="field"><label>Keys <div className="hint">Space play or pause · N next · T theater · R reroll · Ctrl+K commands · Ctrl+, settings</div></label></div>
       <div className="field">
-        <label>Sign out <div className="hint">You&apos;ll need your password to get back in.</div></label>
+        <label>Sign out{name ? ` (${name})` : ''} <div className="hint">You&apos;ll need your password to get back in.</div></label>
         <button className="btn" onClick={async () => { await post('/api/logout'); location.reload(); }}>Sign out</button>
       </div>
     </>

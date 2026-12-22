@@ -396,18 +396,19 @@ export async function buildEdition(deps: Deps, opts: { visit?: boolean } = {}): 
   const recent = await db.query<any>(
     `select * from articles where coalesce(published_at, fetched_at) > $1 order by coalesce(published_at, fetched_at) desc limit 1500`,
     [new Date(now.getTime() - 7 * 86400_000)]);
-  const everything = dropRepeats(recent.rows.map((r) => toArticle(r, since)));
+  const off = new Set(settings.hiddenSections);
+  const everything = dropRepeats(recent.rows.filter((r) => !off.has(r.section)).map((r) => toArticle(r, since)));
   // Following leads with the newest watched story that has a picture, even when the eight newest have none.
   const watched = leadWithPhoto(settings.watchWords.length ? everything.filter((a) => matchesWatch(a.title, settings.watchWords)) : []);
   const following = watched.slice(0, 8);
   const inFollowing = new Set(following.map((a) => a.id));
   const all = everything.filter((a) => !inFollowing.has(a.id));
   const dayAndHalf = now.getTime() - 36 * 3600_000;
-  const candidates = await loadCandidates(db, settings.blockWords);
+  const candidates = await loadCandidates(db, settings.blockWords, settings.hiddenTopics);
   const used = new Set<string>();
   const sections: Edition['sections'] = [];
   for (const sec of SECTIONS) {
-    if (sec.page) continue;
+    if (sec.page || off.has(sec.id)) continue;
     const mine = all.filter((a) => a.section === sec.id);
     const fresh = mine.filter((a) => a.publishedAt && Date.parse(a.publishedAt) > dayAndHalf);
     const articles = leadWithPhoto(spreadSources(fresh.length >= 3 ? fresh : mine, sec.size ?? 6));

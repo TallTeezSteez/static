@@ -30,6 +30,10 @@ export const DEFAULT_SETTINGS: Settings = {
   sports: SPORTS.map((s) => s.id),
   teams: [{ league: 'nfl', id: '21', name: 'Philadelphia Eagles', short: 'Eagles', logo: 'https://a.espncdn.com/i/teamlogos/nfl/500/phi.png' }],
   blockWords: DEFAULT_BLOCK_WORDS,
+  hiddenTabs: [],
+  hiddenTopics: [],
+  hiddenSections: [],
+  setupDone: true,
   watchWords: ['Whiplash', 'GTA 6 PC', 'GTA VI PC', 'DexNom', 'Marvisak', 'GDK', 'jailbreak', 'homebrew'],
 };
 
@@ -107,6 +111,10 @@ export function mergeSettings(current: Settings, patch: any): Settings {
   }
   if (Array.isArray(patch.blockWords)) next.blockWords = [...new Set(strList(patch.blockWords, 300, 1000).map((w) => w.toLowerCase()).filter((w) => w.length <= 60))];
   if (Array.isArray(patch.watchWords)) next.watchWords = [...new Map(strList(patch.watchWords, 50, 60).map((w) => [w.toLowerCase(), w] as const)).values()];
+  for (const k of ['hiddenTabs', 'hiddenTopics', 'hiddenSections'] as const) {
+    if (Array.isArray(patch[k])) next[k] = [...new Set(strList(patch[k], 60, 30).filter((id) => /^[a-z0-9-]+$/.test(id)))];
+  }
+  if (typeof patch.setupDone === 'boolean') next.setupDone = patch.setupDone;
   if (Array.isArray(patch.shows)) next.shows = patch.shows.map(cleanShow).filter((s: Show | null): s is Show => !!s).slice(0, 40);
   return next;
 }
@@ -122,8 +130,9 @@ export async function saveSettings(db: Db, patch: unknown): Promise<Settings> {
   return next;
 }
 
+/** The keys are the owner's; people they invite use the same ones without ever seeing them. */
 export async function loadSecrets(db: Db): Promise<Secrets> {
-  return (await kvGet<Secrets>(db, 'secrets')) || {};
+  return (await kvGet<Secrets>(db.owner ?? db, 'secrets')) || {};
 }
 
 /** Saves keys. An empty string clears a key; a missing one leaves it alone. */
@@ -141,7 +150,7 @@ export async function saveSecrets(db: Db, patch: any): Promise<Secrets> {
     delete next.twitchToken;
     delete next.twitchTokenExpires;
   }
-  await kvSet(db, 'secrets', next);
+  await kvSet(db.owner ?? db, 'secrets', next);
   return next;
 }
 

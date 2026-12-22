@@ -1,6 +1,7 @@
 import type { Deps, TimeBucket } from './types';
-import { COOKIE, checkPassword, checkSession, createSession, dropSession, hasPassword, readCookie, sessionCookie, setPassword } from './auth';
+import { COOKIE, checkPassword, createSession, dropSession, findSession, hasPassword, readCookie, sessionCookie, setPassword } from './auth';
 import { jsonParam, kvGet, kvSet } from './db';
+import { cancelInvite, checkPersonPassword, cleanName, createInvite, ensurePerson, failsKey, findByName, forEachPerson, getPerson, join, listPeople, personDb, readInvite, removePerson, touchPerson, type Person } from './people';
 import { applyEvent, getLibrary } from './events';
 import { buildGames, refreshReleases } from './games';
 import { pruneCatalog, runGather } from './gather';
@@ -16,7 +17,7 @@ import { getTeamPage, listTeams } from './team';
 import { cleanLogin, followsAuthUrl, importFollows, listTwitchChannels } from './twitch';
 import { QuotaError, YouTube, YouTubeError } from './youtube';
 
-type Ctx = Deps & { req: Request; url: URL; body: any; token: string | undefined; secure: boolean; origin: string };
+type Ctx = Deps & { req: Request; url: URL; body: any; token: string | undefined; secure: boolean; origin: string; person: Person | null };
 type Handler = (c: Ctx) => Promise<Response> | Response;
 
 export function json(data: unknown, status = 200, headers: Record<string, string> = {}): Response {
@@ -29,7 +30,7 @@ const MAX_LOGIN_FAILS = 10;
 const LOCK_MS = 15 * 60_000;
 
 const PUBLIC: Record<string, Handler> = {
-  'GET /api/status': async (c) => json({ db: true, setup: await hasPassword(c.db), authed: await checkSession(c.db, c.token, c.now()) }),
+  'GET /api/status': async (c) => json({ db: true, setup: await hasPassword(c.db), authed: !!(await findSession(c.db, c.token, c.now())) }),
 
   'POST /api/setup': async (c) => {
     if (await hasPassword(c.db)) return bad('A password is already set.', 409);
@@ -41,14 +42,33 @@ const PUBLIC: Record<string, Handler> = {
 
   'POST /api/login': async (c) => {
     const nowMs = c.now().getTime();
-    const fails = (await kvGet<{ n: number; at: number }>(c.db, 'login:fails')) || { n: 0, at: 0 };
+    // no name means the owner; people the owner invited sign in with theirs
+    const name = cleanName(c.body?.name);
+    const person = name ? await findByName(c.db, name) : null;
+    const wrong = name ? 'Wrong name or password.' : 'Wrong password.';
+    if (name && !person) return bad(wrong, 401);
+    const key = failsKey(person);
+    const fails = (await kvGet<{ n: number; at: number }>(c.db, key)) || { n: 0, at: 0 };
     if (fails.n >= MAX_LOGIN_FAILS && nowMs - fails.at < LOCK_MS) return bad('Too many wrong tries. Wait 15 minutes.', 429);
-    if (!(await checkPassword(c.db, String(c.body?.password || '')))) {
-      await kvSet(c.db, 'login:fails', { n: nowMs - fails.at < LOCK_MS ? fails.n + 1 : 1, at: nowMs });
-      return bad('Wrong password.', 401);
+    const pw = String(c.body?.password || '');
+    if (!(person ? await checkPersonPassword(c.db, person, pw) : await checkPassword(c.db, pw))) {
+      await kvSet(c.db, key, { n: nowMs - fails.at < LOCK_MS ? fails.n + 1 : 1, at: nowMs });
+      return bad(wrong, 401);
     }
-    if (fails.n) await kvSet(c.db, 'login:fails', { n: 0, at: 0 });
-    return json({ ok: true }, 200, { 'set-cookie': sessionCookie(await createSession(c.db, c.now()), c.secure) });
+    if (fails.n) await kvSet(c.db, key, { n: 0, at: 0 });
+    return json({ ok: true }, 200, { 'set-cookie': sessionCookie(await createSession(c.db, c.now(), person), c.secure) });
+  },
+
+  // Opening an invite link: who it's for, then making the password that goes with it.
+  'GET /api/invite': async (c) => {
+    const invite = await readInvite(c.db, c.url.searchParams.get('token') || '', c.now());
+    return invite ? json(invite) : bad('This link was already used or has expired. Ask for a new one.', 410);
+  },
+
+  'POST /api/join': async (c) => {
+    const r = await join(c.db, c.body || {}, c.now());
+    if ('error' in r) return bad(r.error, r.status);
+    return json({ ok: true, name: r.name }, 200, { 'set-cookie': sessionCookie(r.session, c.secure) });
   },
 
   'POST /api/logout': async (c) => {
@@ -69,18 +89,44 @@ const PUBLIC: Record<string, Handler> = {
     const feeds = await refreshFeeds(c, { force: true });
     const releases = await refreshReleases(c, { force: true });
     await pruneCatalog(c.db, c.now());
+    // everyone else's videos and articles come in when they open Static; here theirs only get tidied
+    await forEachPerson(c.db, (db) => pruneCatalog(db, c.now()));
     return json({ gather, feeds, releases });
   },
 };
 
 const PRIVATE: Record<string, Handler> = {
-  'GET /api/settings': async (c) => json({ settings: await loadSettings(c.db), has: secretFlags(await loadSecrets(c.db)), sections: SECTIONS }),
+  'GET /api/settings': async (c) => {
+    if (c.person) await touchPerson(c.db.owner!, c.person.id, c.now());
+    return json({
+      settings: await loadSettings(c.db), has: secretFlags(await loadSecrets(c.db)), sections: SECTIONS,
+      me: { owner: !c.person, name: c.person?.name || '' },
+    });
+  },
 
   'PUT /api/settings': async (c) => {
+    if (c.body?.secrets && c.person) return bad('Only the owner can change the keys.', 403);
     const settings = c.body?.settings ? await saveSettings(c.db, c.body.settings) : await loadSettings(c.db);
     const secrets = c.body?.secrets ? await saveSecrets(c.db, c.body.secrets) : await loadSecrets(c.db);
     return json({ settings, has: secretFlags(secrets) });
   },
+
+  'GET /api/people': async (c) => json(await listPeople(c.db, c.now())),
+
+  // The link is in this one answer and nowhere else: only a fingerprint of it is kept.
+  'POST /api/people/invite': async (c) => {
+    const r = await createInvite(c.db, { name: c.body?.name, person: c.body?.person }, c.now());
+    // Vercel asks visitors to log in on a site's other addresses, so the link always uses the public one
+    const live = c.env.VERCEL_ENV === 'production' ? c.env.VERCEL_PROJECT_PRODUCTION_URL : '';
+    return 'error' in r ? bad(r.error) : json({ link: `${live ? `https://${live}` : c.origin}/?invite=${r.token}` });
+  },
+
+  'DELETE /api/people/invite': async (c) => {
+    await cancelInvite(c.db, c.url.searchParams.get('id') || '');
+    return json({ ok: true });
+  },
+
+  'DELETE /api/people': async (c) => ((await removePerson(c.db, c.url.searchParams.get('id') || '')) ? json({ ok: true }) : bad('That person is gone already.', 404)),
 
   // One cheap call to YouTube, so Settings can say right away whether a pasted key works.
   'POST /api/test-key': async (c) => {
@@ -322,7 +368,13 @@ const PRIVATE: Record<string, Handler> = {
   },
 };
 
-/** Every API request comes through here. Anything not listed as public needs the session cookie. */
+/** Routes people the owner invited can't use. */
+const OWNER_ONLY = new Set(['GET /api/people', 'POST /api/people/invite', 'DELETE /api/people/invite', 'DELETE /api/people', 'POST /api/test-key']);
+
+/**
+ * Every API request comes through here. Anything not listed as public needs the session cookie. For someone the
+ * owner invited, `db` is swapped for their own tables before the route runs, so no route has to think about it.
+ */
 export async function handle(req: Request, deps: Deps): Promise<Response> {
   const url = new URL(req.url);
   const key = `${req.method} ${url.pathname.replace(/\/+$/, '')}`;
@@ -332,12 +384,20 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   if (req.method !== 'GET' && req.method !== 'DELETE') {
     try { body = await req.json(); } catch { body = null; }
   }
-  const ctx: Ctx = { ...deps, req, url, body, token: readCookie(req, COOKIE), secure: !isLocal, origin };
+  const ctx: Ctx = { ...deps, req, url, body, token: readCookie(req, COOKIE), secure: !isLocal, origin, person: null };
   try {
     if (PUBLIC[key]) return await PUBLIC[key](ctx);
     const handler = PRIVATE[key];
     if (!handler) return bad('Not found.', 404);
-    if (!(await checkSession(deps.db, ctx.token, deps.now()))) return bad('Sign in first.', 401);
+    const session = await findSession(deps.db, ctx.token, deps.now());
+    if (!session) return bad('Sign in first.', 401);
+    if (session.person) {
+      ctx.person = await getPerson(deps.db, session.person);
+      if (!ctx.person) return bad('Sign in first.', 401);
+      if (OWNER_ONLY.has(key)) return bad('Only the owner can do that.', 403);
+      await ensurePerson(deps.db, session.person);
+      ctx.db = personDb(deps.db, session.person);
+    }
     return await handler(ctx);
   } catch (e) {
     console.error(key, e);

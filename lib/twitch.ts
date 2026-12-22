@@ -26,7 +26,7 @@ export async function appToken(deps: Deps): Promise<string> {
   if (!res.ok) throw new Error(`Twitch refused the keys (${res.status})`);
   const data: any = await res.json();
   const next: Secrets = { ...secrets, twitchToken: data.access_token, twitchTokenExpires: nowMs + Number(data.expires_in || 0) * 1000 };
-  await kvSet(deps.db, 'secrets', next);
+  await kvSet(deps.db.owner ?? deps.db, 'secrets', next);
   return data.access_token;
 }
 

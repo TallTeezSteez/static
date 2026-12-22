@@ -277,6 +277,10 @@ button.cell:not(:disabled):hover, .cell.on { border-color: var(--accent); }
 .listrow .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inline { display: flex; flex-wrap: wrap; gap: var(--sp-2); align-items: center; }
 .inline input[type='text'], .inline input[type='password'], .inline input[type='url'] { flex: 1; min-width: 180px; }
+.spaced { margin-top: var(--sp-3); }
+.switches { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-6); }
+.switches .listrow { min-height: 40px; }
+@media (max-width: 620px) { .switches { grid-template-columns: minmax(0, 1fr); } }
 .palette-list { display: grid; gap: 2px; padding: 6px; max-height: 50dvh; overflow-y: auto; }
 .center { display: grid; place-items: center; padding: var(--sp-10); }
 .pop { position: fixed; z-index: var(--z-pop); }

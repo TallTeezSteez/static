@@ -38,18 +38,19 @@ export async function checkPassword(db: Db, pw: string): Promise<boolean> {
   return rec ? verifyPassword(pw, rec) : false;
 }
 
-export async function createSession(db: Db, now: Date): Promise<string> {
+/** `person` is who signed in: null for the owner, otherwise the id of someone they invited. */
+export async function createSession(db: Db, now: Date, person: string | null = null): Promise<string> {
   const token = randomBytes(32).toString('hex');
   const expires = new Date(now.getTime() + SESSION_DAYS * 86400_000);
-  await db.query('insert into sessions (token, created_at, expires_at) values ($1, $2, $3)', [token, now, expires]);
+  await db.query('insert into sessions (token, created_at, expires_at, person) values ($1, $2, $3, $4)', [token, now, expires, person]);
   await db.query('delete from sessions where expires_at < $1', [now]);
   return token;
 }
 
-export async function checkSession(db: Db, token: string | undefined, now: Date): Promise<boolean> {
-  if (!token) return false;
-  const r = await db.query('select 1 from sessions where token = $1 and expires_at > $2', [token, now]);
-  return r.rows.length > 0;
+export async function findSession(db: Db, token: string | undefined, now: Date): Promise<{ person: string | null } | null> {
+  if (!token) return null;
+  const r = await db.query<{ person: string | null }>('select person from sessions where token = $1 and expires_at > $2', [token, now]);
+  return r.rows[0] || null;
 }
 
 export async function dropSession(db: Db, token: string | undefined): Promise<void> {

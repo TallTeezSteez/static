@@ -9,6 +9,7 @@ A picker, live guide, scoreboard and daily paper. One page to open instead of Yo
 - **Paper:** a daily front page from RSS feeds, with videos mixed in and the weather.
 - **Reader:** every article from every feed, by feed, with unread counts, saved stories, and a box to add a feed from a site or feed link.
 - **Games:** what's coming out on PC, Xbox and PlayStation (list or calendar, from IGDB on the Twitch keys) and gaming news by platform.
+- **Customize and People:** switch pages, shelves and paper sections on or off. The owner can send a one-time invite link that gives someone their own Static, with separate picks, history and settings.
 
 ## How it's put together
 
@@ -16,6 +17,7 @@ A picker, live guide, scoreboard and daily paper. One page to open instead of Yo
 - All logic is in `lib/`. Postgres through `DATABASE_URL` (Neon, added from Vercel's Storage tab).
 - The look is the shared `theme/` folder (copy of `TallTeezSteez/theme`). Follow `theme/README.md`: no hand-written colors.
 - The YouTube key and Twitch keys are pasted into Settings and kept in the database, never in this repo.
+- Each invited person has their own copy of the tables in a Postgres schema (`lib/people.ts`). Routes just use `c.db`; it already points at the right person.
 - A daily job (`vercel.json`, 4 AM Mountain) pulls new videos and articles. Opening the app after a few hours away does the same.
 
 ## Working on it

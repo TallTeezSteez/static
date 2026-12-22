@@ -1,6 +1,6 @@
 import { Pool } from 'pg';
 import type { Db } from './types';
-import { SCHEMA } from './schema';
+import { SCHEMA, SHARED_SCHEMA } from './schema';
 
 let pool: Pool | null = null;
 let migrated: Promise<void> | null = null;
@@ -23,6 +23,7 @@ export function getDb(): Db {
 
 export async function migrate(db: Db): Promise<void> {
   await db.query(SCHEMA);
+  await db.query(SHARED_SCHEMA);
 }
 
 /** Creates the tables once per server start. A failed attempt is retried on the next request. */

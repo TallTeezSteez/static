@@ -3,7 +3,7 @@ import { Pool } from 'pg';
 import { migrate } from '../lib/db';
 import { upsertVideos } from '../lib/gather';
 import { DEFAULT_TOPICS } from '../lib/topics';
-import { TABLES } from '../lib/schema';
+import { SHARED_TABLES, TABLES } from '../lib/schema';
 import type { Db, Video } from '../lib/types';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -23,7 +23,7 @@ const TITLES: [string, number][] = [
 
 async function main() {
   await migrate(db);
-  await pool.query(`truncate ${TABLES.join(', ')} restart identity`);
+  await pool.query(`truncate ${[...TABLES, ...SHARED_TABLES].join(', ')} restart identity`);
   const now = Date.now();
   const videos: Video[] = [];
   for (let i = 0; i < 480; i++) {
