@@ -28,6 +28,8 @@ export function PickCard({ pick, queue, actions, small, extra }: { pick: Pick; q
   }, [menu]);
 
   const play = () => actions.play(pick, queue);
+  // The tag on the picture already says "New to you", so the line under it only adds what the tag doesn't.
+  const why = pick.isNew ? pick.reason.replace(/^New to you( · )?/, '').replace(/^p/, 'P') : pick.reason;
   const pct = pick.progressS > 0 && pick.durationS > 0 ? Math.min(100, (pick.progressS / pick.durationS) * 100) : 0;
 
   return (
@@ -40,7 +42,7 @@ export function PickCard({ pick, queue, actions, small, extra }: { pick: Pick; q
       </button>
       <h3 className="title" onClick={play} title={pick.title}>{pick.title}</h3>
       <div className="meta">{pick.channelTitle} · {compact(pick.views)} views · {ago(pick.publishedAt)}</div>
-      {(pick.reason || !pick.embeddable) && <div className={`why${pick.isNew ? ' new' : ''}`}>{pick.embeddable ? pick.reason : pick.reason ? `${pick.reason} · opens on YouTube` : 'Opens on YouTube'}</div>}
+      {(why || !pick.embeddable) && <div className={`why${pick.isNew ? ' new' : ''}`}>{pick.embeddable ? why : why ? `${why} · opens on YouTube` : 'Opens on YouTube'}</div>}
       {!small && (
         <div className="acts">
           {extra || <>

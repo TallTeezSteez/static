@@ -2,22 +2,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, RefreshCw, Shuffle } from 'lucide-react';
 import { ago, get, post, type Home, type Pick, type TimeBucket } from './api';
+import Feed from './Feed';
+import Row from './Row';
 import { PickCard, type PickActions } from './PickCard';
 
-type Props = { actions: PickActions; version: number; openSettings: (section: string) => void };
+type Props = {
+  actions: PickActions;
+  version: number;
+  arrived: number; // new videos that came in since he last looked at New
+  onNewSeen: () => void;
+  openSettings: (section: string) => void;
+};
 const TIMES: { id: TimeBucket | ''; label: string }[] = [
   { id: '', label: 'Any length' }, { id: 'short', label: '~20 min' }, { id: 'hour', label: '~1 hour' }, { id: 'long', label: 'A long one' },
 ];
 
-/** The Watch screen: Tonight's Picks with Reroll, then a row per shelf. */
-export default function Watch({ actions, version, openSettings }: Props) {
+/** The Watch screen. "For you" is what he's partway through, tonight's picks and a row per shelf; New and each shelf open as their own page. */
+export default function Watch({ actions, version, arrived, onNewSeen, openSettings }: Props) {
   const [home, setHome] = useState<Home | null>(null);
   const [error, setError] = useState('');
   const [time, setTime] = useState<TimeBucket | ''>('');
   const [busy, setBusy] = useState('');
   const [dry, setDry] = useState(false);
-  const [browse, setBrowse] = useState<Pick[]>([]); // the long "keep browsing" grid under the shelves
-  const [browseDone, setBrowseDone] = useState(false);
+  const [view, setViewState] = useState('home'); // 'home', 'new', or a shelf's id
+  const [lap, setLap] = useState(0); // goes up to start the endless lists over
+  const page = useRef<HTMLDivElement>(null);
   const shown = useRef<Set<string>>(new Set()); // everything put on screen this visit, so a reroll never repeats
 
   const remember = (picks: Pick[]) => picks.forEach((p) => shown.current.add(p.id));
@@ -25,11 +34,11 @@ export default function Watch({ actions, version, openSettings }: Props) {
   const load = useCallback(async () => {
     try {
       const h = await get<Home>('/api/home');
+      remember(h.resume);
       remember(h.tonight);
       h.shelves.forEach((s) => remember(s.picks));
       setHome(h);
-      setBrowse([]);
-      setBrowseDone(false);
+      setLap((n) => n + 1);
       setError('');
     } catch (e) {
       setError((e as Error).message);
@@ -38,13 +47,22 @@ export default function Watch({ actions, version, openSettings }: Props) {
 
   useEffect(() => { load(); }, [load, version]);
 
+  // New videos wait behind the New button instead of reshuffling the page under him. The very first batch just shows up.
+  const catalog = home?.counts.catalog;
+  useEffect(() => { if (arrived && catalog === 0) load(); }, [arrived, catalog, load]);
+
+  function setView(v: string) {
+    if (v === 'new') { onNewSeen(); if (view === 'new') setLap((n) => n + 1); }
+    setViewState(v);
+    page.current?.scrollIntoView({ block: 'start' });
+  }
+
   // A thumbs-down, "already watched" or "hide channel" anywhere removes the card everywhere.
   useEffect(() => {
     const onGone = (e: Event) => {
       const { id, channelId } = (e as CustomEvent).detail as { id: string; channelId?: string };
       const keep = (p: Pick) => p.id !== id && (!channelId || p.channelId !== channelId);
-      setHome((h) => h && { ...h, tonight: h.tonight.filter(keep), shelves: h.shelves.map((s) => ({ ...s, picks: s.picks.filter(keep) })) });
-      setBrowse((b) => b.filter(keep));
+      setHome((h) => h && { ...h, resume: h.resume.filter(keep), tonight: h.tonight.filter(keep), shelves: h.shelves.map((s) => ({ ...s, picks: s.picks.filter(keep) })) });
     };
     window.addEventListener('static:gone', onGone);
     return () => window.removeEventListener('static:gone', onGone);
@@ -78,31 +96,6 @@ export default function Watch({ actions, version, openSettings }: Props) {
     setBusy('');
   }
 
-  async function more(shelfId: string) {
-    setBusy(shelfId);
-    try {
-      const picks = await fetchPicks(shelfId, 20, '');
-      if (picks.length) setHome((h) => h && { ...h, shelves: h.shelves.map((s) => (s.id === shelfId ? { ...s, picks } : s)) });
-      else actions.toast('Nothing else on this shelf right now.');
-    } catch (e) { actions.toast((e as Error).message); }
-    setBusy('');
-  }
-
-  /** Adds another 48 to the long grid. Unlike Reroll it never starts over: when there's nothing new left, it says so. */
-  async function showMore() {
-    setBusy('browse');
-    try {
-      const qs = new URLSearchParams({ n: '48' });
-      const exclude = [...shown.current].slice(-580);
-      if (exclude.length) qs.set('exclude', exclude.join(','));
-      const r = await get<{ picks: Pick[]; exhausted: boolean }>(`/api/picks?${qs}`);
-      remember(r.picks);
-      setBrowse((b) => [...b, ...r.picks]);
-      if (r.exhausted) setBrowseDone(true);
-    } catch (e) { actions.toast((e as Error).message); }
-    setBusy('');
-  }
-
   function gatherMessage(r: any): string {
     const found = (r.gather?.uploads?.videos || 0) + (r.gather?.search?.videos || 0);
     if (r.gather?.skipped?.includes('no-key')) return 'Add your YouTube key first.';
@@ -117,16 +110,22 @@ export default function Watch({ actions, version, openSettings }: Props) {
     try {
       const r = await post<any>('/api/refresh', { force: true, only: 'videos' });
       actions.toast(gatherMessage(r));
-      await load();
+      const found = (r.gather?.uploads?.videos || 0) + (r.gather?.search?.videos || 0);
+      if (home?.counts.catalog === 0) await load();
+      else if (found > 0) {
+        setHome((h) => h && { ...h, lastGather: new Date().toISOString() });
+        setLap((n) => n + 1);
+        setView('new');
+      }
     } catch (e) { actions.toast((e as Error).message); }
     setBusy('');
   }
 
-  // R rerolls, unless he's typing or a dialog is open.
+  // R rerolls tonight's picks, unless he's typing, a dialog is open or he's on another shelf.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && !document.querySelector('.scrim')) reroll();
+      if (view === 'home' && (e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && !document.querySelector('.scrim')) reroll();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -136,8 +135,16 @@ export default function Watch({ actions, version, openSettings }: Props) {
   if (!home) return <div className="center"><span className="spinner" /></div>;
 
   const empty = home.counts.catalog === 0;
+  const shelf = home.shelves.find((s) => s.id === view);
+  const lengths = (
+    <div className="segmented">
+      {TIMES.map((t) => (
+        <button key={t.id} className={time === t.id ? 'on' : ''} onClick={() => { setTime(t.id); if (view === 'home') reroll(t.id); }}>{t.label}</button>
+      ))}
+    </div>
+  );
   return (
-    <div className="page">
+    <div className="page" ref={page}>
       {empty ? (
         <div className="tonight">
           <div className="rowhead"><h2>Three steps and it starts filling up</h2></div>
@@ -163,63 +170,63 @@ export default function Watch({ actions, version, openSettings }: Props) {
         </div>
       ) : (
         <>
-          <div className="tonight">
-            <div className="rowhead">
-              <h2>Tonight&apos;s picks</h2>
-              <div className="segmented">
-                {TIMES.map((t) => (
-                  <button key={t.id} className={time === t.id ? 'on' : ''} onClick={() => { setTime(t.id); reroll(t.id); }}>{t.label}</button>
-                ))}
-              </div>
-              <span className="grow" />
-              <button className="btn primary" onClick={() => reroll()} disabled={busy === 'tonight'} data-tip="R">
-                {busy === 'tonight' ? <span className="spinner" /> : <Shuffle className="icon" />} Reroll
-              </button>
-            </div>
-            {home.tonight.length === 0 ? (
-              <div className="muted">{dry ? 'Nothing that length right now. Try another length, or get new videos below.' : 'Nothing left to pick from. New videos come in every morning, or get some now below.'}</div>
-            ) : (
-              <div className="grid">
-                {home.tonight.map((p) => <PickCard key={p.id} pick={p} queue={home.tonight} actions={actions} />)}
-              </div>
-            )}
-          </div>
-
-          {home.shelves.map((s) => (
-            <section key={s.id}>
-              <div className="rowhead">
-                <h2>{s.name}</h2>
-                <button className="btn ghost small" onClick={() => more(s.id)} disabled={busy === s.id}>
-                  {busy === s.id ? <span className="spinner" /> : <Shuffle className="icon" />} More
-                </button>
-              </div>
-              <div className="scroller">
-                {s.picks.map((p) => <PickCard key={p.id} pick={p} queue={s.picks} actions={actions} />)}
-              </div>
-            </section>
-          ))}
-
-          <section>
-            <div className="rowhead"><h2>Keep browsing</h2></div>
-            {browse.length > 0 && (
-              <div className="grid">{browse.map((p) => <PickCard key={p.id} pick={p} queue={browse} actions={actions} />)}</div>
-            )}
-            <div className="rowhead">
-              {browseDone
-                ? <span className="muted">That&apos;s everything for now. New videos come in every morning.</span>
-                : <button className="btn" onClick={showMore} disabled={busy === 'browse'}>{busy === 'browse' ? <span className="spinner" /> : null} {browse.length ? 'Show 48 more' : 'Show 48 more videos'}</button>}
-            </div>
-          </section>
-
-          <div className="rowhead">
-            <span className="muted">
-              {home.counts.catalog.toLocaleString()} videos to pick from · {home.counts.channels.toLocaleString()} channels
-              {home.lastGather ? ` · updated ${ago(home.lastGather)}` : ''}
-            </span>
-            <button className="btn ghost small" onClick={gatherNow} disabled={busy === 'gather'}>
-              {busy === 'gather' ? <span className="spinner" /> : <RefreshCw className="icon" />} Get new videos now
+          <div className="watchbar">
+            <nav className="shelfbar" aria-label="Shelves">
+              <button className={view === 'home' ? 'on' : ''} onClick={() => setView('home')}>For you</button>
+              <button className={view === 'new' ? 'on' : ''} onClick={() => setView('new')}>New {arrived > 0 && view !== 'new' && <span className="n">{arrived}</span>}</button>
+              {home.shelves.map((s) => <button key={s.id} className={view === s.id ? 'on' : ''} onClick={() => setView(s.id)}>{s.name}</button>)}
+            </nav>
+            <button className="btn" onClick={gatherNow} disabled={busy === 'gather'} aria-label="Get new videos"
+              title={home.lastGather ? `Last checked ${ago(home.lastGather)}` : undefined}>
+              {busy === 'gather' ? <span className="spinner" /> : <RefreshCw className="icon" />} <span>Get new videos</span>
             </button>
           </div>
+
+          {view === 'home' || (view !== 'new' && !shelf) ? (
+            <>
+              {home.resume.length > 0 && (
+                <Row name="Continue watching">
+                  {home.resume.map((p) => <PickCard key={p.id} pick={p} queue={home.resume} actions={actions} small />)}
+                </Row>
+              )}
+
+              <div className="watchhead">
+                <h1>Tonight&apos;s picks</h1>
+                {lengths}
+                <span className="grow" />
+                <button className="btn primary" onClick={() => reroll()} disabled={busy === 'tonight'} title="Reroll (R)">
+                  {busy === 'tonight' ? <span className="spinner" /> : <Shuffle className="icon" />} Reroll
+                </button>
+              </div>
+              {home.tonight.length === 0 ? (
+                <div className="muted">{dry ? 'Nothing that length right now. Try another length, or get new videos.' : 'Nothing left to pick from. New videos come in every morning, or get some now.'}</div>
+              ) : (
+                <div className="grid">
+                  {home.tonight.map((p) => <PickCard key={p.id} pick={p} queue={home.tonight} actions={actions} />)}
+                </div>
+              )}
+
+              {home.shelves.map((s) => (
+                <Row key={s.id} name={s.name} onOpen={() => setView(s.id)}>
+                  {s.picks.map((p) => <PickCard key={p.id} pick={p} queue={s.picks} actions={actions} />)}
+                </Row>
+              ))}
+
+              <div className="rowhead"><h2>Keep browsing</h2></div>
+              <Feed key={lap} time="" skip={() => [...shown.current]} onLoaded={remember} actions={actions} emptyText="That's everything for now. New videos come in every morning." />
+            </>
+          ) : (
+            <>
+              <div className="watchhead">
+                <h1>{shelf ? shelf.name : 'New'}</h1>
+                {!shelf && <span className="sub">Newest first{home.lastGather ? ` · last checked ${ago(home.lastGather)}` : ''}</span>}
+                <span className="grow" />
+                {lengths}
+              </div>
+              <Feed key={`${view} ${time} ${lap}`} shelf={shelf?.id} sort={shelf ? undefined : 'new'} time={time} actions={actions}
+                emptyText="Nothing that length right now. Try another length, or get new videos." />
+            </>
+          )}
         </>
       )}
     </div>

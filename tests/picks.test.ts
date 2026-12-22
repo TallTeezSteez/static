@@ -168,6 +168,30 @@ describe('picks from the catalog', () => {
     expect(ids).toEqual([vidId(0), vidId(1)]);
   });
 
+  it('lists the newest first, page by page, without counting them as passed over', async () => {
+    const at = (hours: number) => new Date(NOW.getTime() - hours * 3600_000).toISOString();
+    await seed([5, 1, 9, 3].map((h, i) => video({ id: vidId(i), title: `Plain video ${i}`, publishedAt: at(h) }))); // all from one channel
+    const first = await picks('?sort=new&n=3');
+    expect(first.picks.map((p: any) => p.id)).toEqual([vidId(1), vidId(3), vidId(0)]);
+    expect(first.exhausted).toBe(false);
+    const rest = await picks(`?sort=new&n=3&exclude=${first.picks.map((p: any) => p.id).join(',')}`);
+    expect(rest).toMatchObject({ picks: [{ id: vidId(2) }], exhausted: true });
+    expect((await db.query('select 1 from vstate where shown > 0')).rows).toEqual([]);
+  });
+
+  it('puts what he is partway through on the home screen, latest first and nowhere else', async () => {
+    await seed(spread(10), 'ABCDEFGHIJ');
+    const ev = (body: any, minute: number) => call({ ...deps, now: () => new Date(NOW.getTime() + minute * 60_000) }, 'POST', '/api/event', body, cookie);
+    for (const i of [0, 1, 2, 3]) await ev({ type: 'progress', videoId: vidId(i), seconds: 120 }, i);
+    await ev({ type: 'seen', videoId: vidId(1) }, 5);
+    await ev({ type: 'hide_channel', videoId: vidId(2) }, 5);
+    const home = (await call(deps, 'GET', '/api/home', undefined, cookie)).body;
+    expect(home.resume.map((p: any) => p.id)).toEqual([vidId(3), vidId(0)]);
+    const rest = [...home.tonight, ...home.shelves.flatMap((s: any) => s.picks)].map((p: any) => p.id);
+    expect(rest).not.toContain(vidId(3));
+    expect(rest).not.toContain(vidId(0));
+  });
+
   it('builds the home screen: a dozen for tonight, shelves with no repeats of tonight', async () => {
     await seed(spread(160, (i) => ({ title: i % 2 ? `True crime case ${i}` : `AI agents build ${i}` })), 'ABCDEFGH');
     const home = (await call(deps, 'GET', '/api/home', undefined, cookie)).body;
