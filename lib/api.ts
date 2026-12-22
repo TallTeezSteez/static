@@ -199,6 +199,8 @@ const PRIVATE: Record<string, Handler> = {
       shelf: p.get('shelf') || undefined,
       time: time === 'short' || time === 'hour' || time === 'long' ? (time as TimeBucket) : undefined,
       n: p.get('n') ? Number(p.get('n')) : undefined,
+      sort: p.get('sort') === 'new' ? 'new' : undefined,
+      count: p.get('sort') !== 'new', // reading the newest list isn't passing a video over
       exclude: (p.get('exclude') || '').split(',').filter(Boolean).slice(0, 600),
     }));
   },

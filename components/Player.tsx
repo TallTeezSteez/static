@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Maximize2, Minimize2, SkipForward, ThumbsUp, X } from 'lucide-react';
+import { ExternalLink, ListVideo, Maximize2, Minimize2, SkipForward, ThumbsUp, X } from 'lucide-react';
+import { formatDuration } from '@/lib/duration';
 import { sendEvent, watchUrl, type Pick } from './api';
 
 export type NowPlaying =
@@ -39,7 +40,11 @@ function loadYouTubeApi(): Promise<void> {
 const CANT_EMBED = [100, 101, 150]; // removed, or the owner doesn't allow playing outside YouTube
 
 export default function Player({ now, autoplay, onPlay, onClose, onWatched, toast }: Props) {
-  const [theater, setTheater] = useState(false);
+  const [fill, setFill] = useState(false); // the video and its bar cover the whole screen
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [docked, setDocked] = useState(false); // scrolled past: the video keeps playing small in the corner
+  const [held, setHeld] = useState(0); // the space the big player took, kept while docked so the page doesn't jump
+  const wrap = useRef<HTMLDivElement>(null);
   const [blocked, setBlocked] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<any>(null);
@@ -49,6 +54,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
   const videoId = now.kind === 'video' ? now.pick.id : now.kind === 'ytlive' ? now.id : null;
   const pick = now.kind === 'video' ? now.pick : null;
   const upNext = now.kind === 'video' ? now.queue.slice(now.queue.findIndex((p) => p.id === now.pick.id) + 1) : [];
+  const showQueue = queueOpen && upNext.length > 0;
   const cantEmbed = blocked || (pick ? !pick.embeddable : false);
 
   function next() {
@@ -106,7 +112,38 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId]);
 
-  // Keys: space play/pause, N next, T theater. Ignored while typing.
+  /** Fills the screen with the page itself, not just the video, so the queue and the buttons still work there. */
+  function toggleFill() {
+    const root = document.documentElement;
+    if (wrap.current?.classList.contains('fill')) {
+      setFill(false);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+    } else {
+      setFill(true);
+      root.requestFullscreen?.().catch(() => undefined); // iPhone has no full screen for pages: it fills the browser window instead
+    }
+  }
+  useEffect(() => {
+    const onChange = () => { if (!document.fullscreenElement) setFill(false); }; // Escape
+    document.addEventListener('fullscreenchange', onChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onChange);
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const seen = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) setHeld(el.offsetHeight);
+      setDocked(!e.isIntersecting);
+    }, { root: el.closest('.main'), rootMargin: '-8px 0px 0px 0px' });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+
+  // Keys: space play/pause, N next, Q queue, T fill the screen. Ignored while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -114,7 +151,9 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
       const p = player.current;
       if (e.key === ' ' && p?.getPlayerState) { e.preventDefault(); if (p.getPlayerState() === 1) p.pauseVideo(); else p.playVideo(); }
       else if (e.key === 'n' || e.key === 'N') next();
-      else if (e.key === 't' || e.key === 'T') setTheater((v) => !v);
+      else if (e.key === 't' || e.key === 'T') toggleFill();
+      else if (e.key === 'q' || e.key === 'Q') setQueueOpen((v) => !v);
+      else if (e.key === 'Escape') { if (wrap.current?.classList.contains('fill')) toggleFill(); else setQueueOpen(false); }
       else if (e.key === 'ArrowRight' && p?.seekTo) p.seekTo((p.getCurrentTime() || 0) + 10, true);
       else if (e.key === 'ArrowLeft' && p?.seekTo) p.seekTo(Math.max(0, (p.getCurrentTime() || 0) - 10), true);
     };
@@ -126,9 +165,15 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
   const channel = now.kind === 'video' ? now.pick.channelTitle : now.channel;
   const outside = now.kind === 'twitch' ? `https://www.twitch.tv/${now.login}` : watchUrl({ id: videoId! });
 
+  const queue = now.kind === 'video' ? now.queue : [];
   return (
-    <div className="playerwrap">
-      <div className={`player${theater ? ' theater' : ''}`}>
+    <div ref={wrap} className={`playerwrap${fill ? ' fill' : docked ? ' docked' : ''}${showQueue ? ' queued' : ''}`} style={docked && !fill ? { minHeight: held } : undefined}>
+      <div className="stage">
+        <div className="dockbar">
+          <span className="t">{title}</span>
+          <button className="iconbtn small" onClick={() => wrap.current?.closest('.main')?.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="Back to the big video" title="Back to the big video"><Maximize2 className="icon" /></button>
+          <button className="iconbtn small" onClick={onClose} aria-label="Close player" title="Close player"><X className="icon" /></button>
+        </div>
         <div className="screen">
           {now.kind === 'twitch' ? (
             <iframe title={title} allowFullScreen allow="autoplay; fullscreen"
@@ -148,39 +193,55 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
               </div>
             </div>
           ) : (
-            <div ref={holder} style={{ position: 'absolute', inset: 0 }} />
+            <div ref={holder} className="holder" />
           )}
         </div>
-        <div className="nowinfo">
-          <div>
-            <h2>{title}</h2>
-            <div className="muted">{channel}</div>
-            {pick?.reason && <div className="why">{pick.reason}</div>}
-          </div>
-          <div className="cluster">
-            {pick && (
-              <button className="btn small" onClick={() => { sendEvent({ type: 'up', videoId: pick.id }); toast(`More from ${pick.channelTitle}`); }}>
-                <ThumbsUp className="icon" /> More like this
-              </button>
-            )}
-            {upNext.length > 0 && <button className="btn small" onClick={next} data-tip="N"><SkipForward className="icon" /> Next</button>}
-            <button className="iconbtn" onClick={() => setTheater(!theater)} data-tip="Theater (T)" aria-label="Theater mode">
-              {theater ? <Minimize2 className="icon" /> : <Maximize2 className="icon" />}
+        {upNext.length > 0 && (
+          <>
+            <div className="queueveil" onClick={() => setQueueOpen(false)} />
+            <aside className="queue" aria-label="Up next" inert={!showQueue}>
+              <header>
+                <b>Up next</b> <span className="muted">{upNext.length}</span>
+                <span className="grow" />
+                <button className="iconbtn" onClick={() => setQueueOpen(false)} aria-label="Close the queue"><X className="icon" /></button>
+              </header>
+              <div className="list">
+                {upNext.map((p) => (
+                  <button key={p.id} className="item" onClick={() => onPlay(p, queue)}>
+                    <span className="pic">
+                      {p.thumb && <img src={p.thumb} alt="" loading="lazy" />}
+                      <span className="dur frost">{formatDuration(p.durationS)}</span>
+                    </span>
+                    <span className="words"><b>{p.title}</b><span className="muted">{p.channelTitle}</span></span>
+                  </button>
+                ))}
+              </div>
+            </aside>
+          </>
+        )}
+      </div>
+      <div className="nowbar">
+        <div className="what">
+          <h2 title={title}>{title}</h2>
+          <div className="sub">{channel}{pick?.reason ? ` · ${pick.reason}` : ''}</div>
+        </div>
+        <div className="cluster">
+          {pick && (
+            <button className="btn small" aria-label="More like this" onClick={() => { sendEvent({ type: 'up', videoId: pick.id }); toast(`More from ${pick.channelTitle}`); }}>
+              <ThumbsUp className="icon" /> <span className="desk">More like this</span>
             </button>
-            <a className="iconbtn" href={outside} target="_blank" rel="noopener noreferrer" data-tip="Open outside" aria-label="Open outside"><ExternalLink className="icon" /></a>
-            <button className="iconbtn" onClick={onClose} data-tip="Close player" aria-label="Close player"><X className="icon" /></button>
-          </div>
-          {upNext.length > 0 && (
-            <div className="upnext">
-              <div className="section" style={{ margin: 0, padding: 0 }}>Up next</div>
-              {upNext.slice(0, 4).map((p) => (
-                <button key={p.id} className="item" onClick={() => onPlay(p, (now as any).queue)}>
-                  {p.thumb ? <img src={p.thumb} alt="" loading="lazy" /> : <span />}
-                  <span>{p.title}</span>
-                </button>
-              ))}
-            </div>
           )}
+          {upNext.length > 0 && <button className="btn small" onClick={next} title="Next (N)"><SkipForward className="icon" /> Next</button>}
+          {upNext.length > 0 && (
+            <button className={`btn small${showQueue ? ' soft' : ''}`} onClick={() => setQueueOpen(!queueOpen)} aria-expanded={showQueue} title="Queue (Q)">
+              <ListVideo className="icon" /> Queue
+            </button>
+          )}
+          <button className="iconbtn" onClick={toggleFill} title={fill ? 'Back to normal (T)' : 'Fill the screen (T)'} aria-label={fill ? 'Back to normal' : 'Fill the screen'}>
+            {fill ? <Minimize2 className="icon" /> : <Maximize2 className="icon" />}
+          </button>
+          <a className="iconbtn" href={outside} target="_blank" rel="noopener noreferrer" title="Open outside" aria-label="Open outside"><ExternalLink className="icon" /></a>
+          <button className="iconbtn close" onClick={onClose} title="Close player" aria-label="Close player"><X className="icon" /></button>
         </div>
       </div>
     </div>

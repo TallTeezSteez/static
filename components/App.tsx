@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gamepad2, Library as LibraryIcon, Newspaper, Rss, PlayCircle, Radio, Settings as Gear, Trophy } from 'lucide-react';
+import { Gamepad2, Library as LibraryIcon, Newspaper, PanelLeftClose, PanelLeftOpen, Rss, PlayCircle, Radio, Settings as Gear, Trophy } from 'lucide-react';
 import { installDialogKeys } from '@/theme/dialog-keys.js';
 import { get, post, putSettings, type Pick, type SettingsBundle } from './api';
 import { Join, NoDatabase, SignIn } from './Gate';
@@ -27,6 +27,7 @@ const TABS = [
   { id: 'library', name: 'Library', Icon: LibraryIcon },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
+const MENU_KEY = 'static-menu'; // remembered per device: 'mini' or 'full'
 const SEARCH_HASH = 'search=';
 const isTab = (v: string): v is TabId => TABS.some((t) => t.id === v);
 
@@ -40,9 +41,12 @@ export default function App() {
   const [settingsAt, setSettingsAt] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
-  const [version, setVersion] = useState(0); // bumped when new videos or settings arrive, so Watch reloads
+  const [version, setVersion] = useState(0); // bumped when settings or an import change what should show, so Watch reloads
+  const [arrived, setArrived] = useState(0); // new videos that came in since he last looked at New
+  const [mini, setMini] = useState(false); // the left menu folded down to its icons
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const mainRef = useRef<HTMLElement>(null);
+  const browseAt = useRef(0); // how far down the page he was when he hit play, so closing the player puts him back
 
   const toast = useCallback((msg: string) => {
     setToastMsg(msg);
@@ -50,16 +54,31 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToastMsg(''), 3200);
   }, []);
 
+  /** The player sits above the page, so the page starts where the player ends. */
+  const playerHeight = () => mainRef.current?.querySelector<HTMLElement>('.playerwrap')?.offsetHeight || 0;
+  const toPageTop = useCallback(() => {
+    browseAt.current = 0;
+    mainRef.current?.scrollTo({ top: playerHeight() });
+  }, []);
+
   const setTab = useCallback((t: TabId) => {
     setTabState(t);
     setQuery('');
+    toPageTop();
     try { history.replaceState(null, '', t === 'watch' ? location.pathname : `#${t}`); } catch { /* fine */ }
-  }, []);
+  }, [toPageTop]);
 
   const search = useCallback((q: string) => {
     setQuery(q);
-    mainRef.current?.scrollTo({ top: 0 });
+    toPageTop();
     try { history.replaceState(null, '', `#${SEARCH_HASH}${encodeURIComponent(q)}`); } catch { /* fine */ }
+  }, [toPageTop]);
+
+  const toggleMenu = useCallback(() => {
+    setMini((v) => {
+      try { localStorage.setItem(MENU_KEY, v ? 'full' : 'mini'); } catch { /* fine */ }
+      return !v;
+    });
   }, []);
 
   const checkStatus = useCallback(() => {
@@ -68,6 +87,7 @@ export default function App() {
 
   useEffect(() => {
     installDialogKeys();
+    try { setMini(localStorage.getItem(MENU_KEY) === 'mini'); } catch { /* fine */ }
     checkStatus();
     setInvite(new URLSearchParams(location.search).get('invite'));
     const hash = location.hash.slice(1).replace(/^football$/, 'sports'); // the tab's old name, in case it's bookmarked
@@ -99,7 +119,7 @@ export default function App() {
     if (!ready) return;
     post<any>('/api/refresh', { only: 'videos' }).then((r) => {
       const found = (r.gather?.uploads?.videos || 0) + (r.gather?.search?.videos || 0);
-      if (found > 0) { setVersion((v) => v + 1); toast(`${found} new videos came in`); }
+      if (found > 0) setArrived(found);
     }).catch(() => undefined);
     post<any>('/api/refresh', { only: 'paper' }).then((r) => {
       if (r.feeds?.added > 0) window.dispatchEvent(new Event('static:paper-updated'));
@@ -123,15 +143,28 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       if (e.key === ',') { e.preventDefault(); setSettingsAt((s) => s || 'look'); }
+      if (e.key === 'b' || e.key === 'B') { e.preventDefault(); toggleMenu(); }
       if (e.key === 'k' || e.key === 'K') { e.preventDefault(); setPalette((v) => !v); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [toggleMenu]);
 
+  const start = useCallback((n: NowPlaying) => {
+    const main = mainRef.current;
+    if (main && main.scrollTop >= playerHeight()) browseAt.current = main.scrollTop - playerHeight();
+    setNow(n);
+    main?.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
   const play = useCallback((pick: Pick, queue: Pick[]) => {
-    setNow(pick.live ? { kind: 'ytlive', id: pick.id, title: pick.title, channel: pick.channelTitle } : { kind: 'video', pick, queue });
-    mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    start(pick.live ? { kind: 'ytlive', id: pick.id, title: pick.title, channel: pick.channelTitle } : { kind: 'video', pick, queue });
+  }, [start]);
+  const closePlayer = useCallback(() => {
+    const main = mainRef.current;
+    const past = main ? main.scrollTop - playerHeight() : 0;
+    const back = past >= 0 ? past : browseAt.current;
+    setNow(null);
+    requestAnimationFrame(() => main?.scrollTo({ top: back }));
   }, []);
   const gone = useCallback((id: string, channelId?: string) => {
     window.dispatchEvent(new CustomEvent('static:gone', { detail: { id, channelId } }));
@@ -154,33 +187,39 @@ export default function App() {
     { name: 'Settings', run: () => setSettingsAt('look') },
     { name: 'Settings: add your YouTube key or import', run: () => setSettingsAt('sources') },
     { name: 'Customize what shows up', run: () => setSettingsAt('customize') },
-    { name: 'Close the player', run: () => setNow(null) },
+    { name: 'Close the player', run: closePlayer },
+    { name: mini ? 'Open the left menu' : 'Fold the left menu', run: toggleMenu },
   ];
 
   return (
-    <div className="shell">
+    <div className={`shell${mini ? ' mini' : ''}`}>
       <aside className="side">
-        <div className="brand"><span className="dot" /> Static</div>
+        <div className="sidetop">
+          <div className="brand"><span className="dot" /> Static</div>
+          <button className="iconbtn" onClick={toggleMenu} aria-expanded={!mini} aria-label={mini ? 'Open the menu' : 'Fold the menu'} title={`${mini ? 'Open' : 'Fold'} the menu (Ctrl+B)`}>
+            {mini ? <PanelLeftOpen className="icon" /> : <PanelLeftClose className="icon" />}
+          </button>
+        </div>
         {tabs.map(({ id, name, Icon }) => (
-          <button key={id} className={`navbtn${tab === id && !query ? ' on' : ''}`} onClick={() => setTab(id)}><Icon className="icon" /> {name}</button>
+          <button key={id} className={`navbtn${tab === id && !query ? ' on' : ''}`} onClick={() => setTab(id)} aria-label={name} title={mini ? name : undefined}><Icon className="icon" /> <span>{name}</span></button>
         ))}
         <span className="grow" />
-        <button className="navbtn" onClick={() => setSettingsAt('look')}><Gear className="icon" /> Settings</button>
+        <button className="navbtn" onClick={() => setSettingsAt('look')} aria-label="Settings" title={mini ? 'Settings' : undefined}><Gear className="icon" /> <span>Settings</span></button>
       </aside>
 
       <main className="main" ref={mainRef}>
+        {now && (
+          <Player now={now} autoplay={settings.autoplay} onPlay={(pick, queue) => setNow({ kind: 'video', pick, queue })} onClose={closePlayer} toast={toast}
+            onWatched={(id) => gone(id)} />
+        )}
         <div className="topbar">
           <div className="brand"><span className="dot" /> Static</div>
           <SearchBar query={query} onSearch={search} onClear={() => { if (query) setTab(tab); }} />
           <button className="iconbtn" onClick={() => setSettingsAt('look')} aria-label="Settings"><Gear className="icon" /></button>
         </div>
-        {now && (
-          <Player now={now} autoplay={settings.autoplay} onPlay={play} onClose={() => setNow(null)} toast={toast}
-            onWatched={(id) => gone(id)} />
-        )}
         {query && <Search key={query} query={query} actions={actions} hasKey={bundle.has.youtubeKey} openSettings={openSettings} />}
-        {!query && tab === 'watch' && <Watch actions={actions} version={version} openSettings={openSettings} />}
-        {!query && tab === 'live' && <Live playLive={(n) => { setNow(n); mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' }); }} openSettings={openSettings} tz={settings.tz} />}
+        {!query && tab === 'watch' && <Watch actions={actions} version={version} arrived={arrived} onNewSeen={() => setArrived(0)} openSettings={openSettings} />}
+        {!query && tab === 'live' && <Live playLive={start} openSettings={openSettings} tz={settings.tz} />}
         {!query && tab === 'sports' && <Sports settings={settings} actions={actions} openSettings={openSettings} />}
         {!query && tab === 'paper' && <Paper actions={actions} openSettings={openSettings} tz={settings.tz} />}
         {!query && tab === 'reader' && <Reader toast={toast} openSettings={openSettings} />}

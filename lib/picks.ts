@@ -12,18 +12,20 @@ const TIME_RANGES: Record<TimeBucket, [number, number]> = {
   long: [80 * 60, Infinity],
 };
 
-export type PickQuery = { shelf?: string; time?: TimeBucket; n?: number; exclude?: string[]; count?: boolean };
+export type PickQuery = { shelf?: string; time?: TimeBucket; n?: number; exclude?: string[]; count?: boolean; sort?: 'new' };
+
+const CANDIDATE_COLS = `v.id, v.title, v.channel_id, v.channel_title, v.duration_s, v.published_at, v.views, v.thumb, v.embeddable, v.topics,
+            v.made_for_kids, v.lang,
+            coalesce(c.subscribed, false) as subscribed, coalesce(c.watch_count, 0) as watch_count,
+            coalesce(c.recent_count, 0) as recent_count, coalesce(c.rating, 0) as rating,
+            coalesce(s.shown, 0) as shown, coalesce(s.vote, 0) as vote, coalesce(s.progress_s, 0) as progress_s,
+            coalesce(s.later, false) as later`;
 
 /** Every video that may be offered at all: long enough, not seen, not turned down, channel not hidden, not junk, and not only on shelves that are switched off. */
 export async function loadCandidates(db: Db, blockWords: string[], hiddenTopics: string[] = []): Promise<Candidate[]> {
   const off = new Set(hiddenTopics);
   const r = await db.query<any>(
-    `select v.id, v.title, v.channel_id, v.channel_title, v.duration_s, v.published_at, v.views, v.thumb, v.embeddable, v.topics,
-            v.made_for_kids, v.lang,
-            coalesce(c.subscribed, false) as subscribed, coalesce(c.watch_count, 0) as watch_count,
-            coalesce(c.recent_count, 0) as recent_count, coalesce(c.rating, 0) as rating,
-            coalesce(s.shown, 0) as shown, coalesce(s.vote, 0) as vote, coalesce(s.progress_s, 0) as progress_s,
-            coalesce(s.later, false) as later
+    `select ${CANDIDATE_COLS}
      from videos v
      left join channels c on c.id = v.channel_id
      left join vstate s on s.video_id = v.id
@@ -74,6 +76,10 @@ export function selectPicks(all: Candidate[], q: PickQuery, settings: Settings, 
   const range = q.time ? TIME_RANGES[q.time] : null;
   const pool = all.filter((c) =>
     !exclude.has(c.id) && fitsShelf(c, q.shelf, settings) && (!range || (c.durationS >= range[0] && c.durationS < range[1])));
+  if (q.sort === 'new') { // plain newest first: no scoring, no limits per channel
+    const newest = pool.sort((a, b) => (b.publishedAt || '').localeCompare(a.publishedAt || '') || (a.id < b.id ? -1 : 1)).slice(0, n);
+    return { picks: newest.map((c) => toPick(scoreVideo(c, now))), exhausted: newest.length < n };
+  }
   // A dozen or fewer: one per channel and a spread of topics. A long list: let good channels show up two or three times.
   const big = n > 12;
   const opts = {
@@ -103,7 +109,19 @@ export async function getPicks(deps: Deps, q: PickQuery): Promise<{ picks: Pick[
   return result;
 }
 
+/** Videos he started and didn't finish, latest first. Includes ones he found by searching. */
+async function loadResume(db: Db, now: Date): Promise<Pick[]> {
+  const r = await db.query<any>(
+    `select ${CANDIDATE_COLS}
+     from vstate s join videos v on v.id = s.video_id left join channels c on c.id = v.channel_id
+     where s.progress_s > 30 and s.skipped = false and s.vote >= 0 and coalesce(c.hidden, false) = false
+       and not exists (select 1 from seen where seen.video_id = v.id)
+     order by s.updated_at desc limit ${RESUME_COUNT}`);
+  return r.rows.map((x) => toPick(scoreVideo(rowToCandidate(x), now))).map((p) => ({ ...p, reason: '' })); // the row's own heading says why
+}
+
 export type Home = {
+  resume: Pick[];
   tonight: Pick[];
   shelves: { id: string; name: string; picks: Pick[] }[];
   counts: { catalog: number; channels: number; seen: number };
@@ -113,16 +131,19 @@ export type Home = {
 
 export const TONIGHT_COUNT = 12;
 export const SHELF_COUNT = 20;
+const RESUME_COUNT = 12;
 
-/** The whole Watch screen in one go: tonight's dozen, then a row of up to 20 per shelf that has anything in it. */
+/** The whole Watch screen in one go: what he's partway through, tonight's dozen, then a row of up to 20 per shelf that has anything in it. */
 export async function getHome(deps: Deps, hasKey: boolean): Promise<Home> {
   const { db } = deps;
   const settings = await loadSettings(db);
   const all = await loadCandidates(db, settings.blockWords, settings.hiddenTopics);
   const now = deps.now();
-  const tonight = selectPicks(all, { n: TONIGHT_COUNT }, settings, now, deps.rng).picks;
+  const resume = await loadResume(db, now);
+  const onScreen = new Set(resume.map((p) => p.id));
+  const tonight = selectPicks(all, { n: TONIGHT_COUNT, exclude: [...onScreen] }, settings, now, deps.rng).picks;
   await markShown(db, tonight.map((p) => p.id), now);
-  const onScreen = new Set(tonight.map((p) => p.id));
+  for (const p of tonight) onScreen.add(p.id);
   const shelves: Home['shelves'] = [];
   const defs = [...settings.topics.filter((t) => !settings.hiddenTopics.includes(t.id)).map((t) => ({ id: t.id, name: t.name })), { id: 'regulars', name: 'Your regulars' }];
   for (const def of defs) {
@@ -136,7 +157,7 @@ export async function getHome(deps: Deps, hasKey: boolean): Promise<Home> {
             (select count(*) from seen) as seen`);
   const last = await db.query<any>(`select max(finished_at) as at from gather_log where ok`);
   return {
-    tonight, shelves,
+    resume, tonight, shelves,
     counts: { catalog: Number(counts.rows[0].catalog), channels: Number(counts.rows[0].channels), seen: Number(counts.rows[0].seen) },
     lastGather: last.rows[0]?.at ? new Date(last.rows[0].at).toISOString() : null,
     hasKey,

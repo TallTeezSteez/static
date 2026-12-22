@@ -495,7 +495,7 @@ function About({ name }: { name: string }) {
       <h3>About</h3>
       <p className="muted">Static is your own picker, live guide, scoreboard and daily paper. Built with Claude.</p>
       <div className="field"><label>Channels it knows</label> <span className="muted">{info ? info.total.toLocaleString() : '…'}</span></div>
-      <div className="field"><label>Keys <div className="hint">Space play or pause · N next · T theater · R reroll · Ctrl+K commands · Ctrl+, settings</div></label></div>
+      <div className="field"><label>Keys <div className="hint">Space play or pause · N next · Q queue · T fill the screen · R reroll · / search · Ctrl+B menu · Ctrl+K commands · Ctrl+, settings</div></label></div>
       <div className="field">
         <label>Sign out{name ? ` (${name})` : ''} <div className="hint">You&apos;ll need your password to get back in.</div></label>
         <button className="btn" onClick={async () => { await post('/api/logout'); location.reload(); }}>Sign out</button>
