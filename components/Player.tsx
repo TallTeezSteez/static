@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExternalLink, ListVideo, Maximize2, Minimize2, SkipForward, ThumbsUp, X } from 'lucide-react';
 import { formatDuration } from '@/lib/duration';
 import { sendEvent, watchUrl, type Pick } from './api';
+import { SaveButton } from './SaveButton';
 
 export type NowPlaying =
   | { kind: 'video'; pick: Pick; queue: Pick[] }
@@ -153,7 +154,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
       else if (e.key === 'n' || e.key === 'N') next();
       else if (e.key === 't' || e.key === 'T') toggleFill();
       else if (e.key === 'q' || e.key === 'Q') setQueueOpen((v) => !v);
-      else if (e.key === 'Escape') { if (wrap.current?.classList.contains('fill')) toggleFill(); else setQueueOpen(false); }
+      else if (e.key === 'Escape' && !document.querySelector('.menu')) { if (wrap.current?.classList.contains('fill')) toggleFill(); else setQueueOpen(false); }
       else if (e.key === 'ArrowRight' && p?.seekTo) p.seekTo((p.getCurrentTime() || 0) + 10, true);
       else if (e.key === 'ArrowLeft' && p?.seekTo) p.seekTo(Math.max(0, (p.getCurrentTime() || 0) - 10), true);
     };
@@ -231,6 +232,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
               <ThumbsUp className="icon" /> <span className="desk">More like this</span>
             </button>
           )}
+          {pick && <SaveButton key={pick.id} pick={pick} toast={toast} text />}
           {upNext.length > 0 && <button className="btn small" onClick={next} title="Next (N)"><SkipForward className="icon" /> Next</button>}
           {upNext.length > 0 && (
             <button className={`btn small${showQueue ? ' soft' : ''}`} onClick={() => setQueueOpen(!queueOpen)} aria-expanded={showQueue} title="Queue (Q)">

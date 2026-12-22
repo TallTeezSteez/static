@@ -3,7 +3,7 @@ import type { Pick, Settings } from '@/lib/types';
 export type { Pick, Settings, Topic, Show, SportId, Team, TimeBucket } from '@/lib/types';
 export type { Home } from '@/lib/picks';
 export type { SearchPage, SearchSort, SearchWhen } from '@/lib/search';
-export type { Library } from '@/lib/events';
+export type { LibraryPage as Library, ListPage, VideoList } from '@/lib/lists';
 export type { LiveData, LiveItem, ShowSlot } from '@/lib/live';
 export type { Game, Scores } from '@/lib/sports';
 export type { Story, TeamPage } from '@/lib/team';
@@ -35,10 +35,16 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 export const get = <T = any>(path: string) => api<T>('GET', path);
 export const post = <T = any>(path: string, body: unknown = {}) => api<T>('POST', path, body);
 
+let events: Promise<unknown> = Promise.resolve();
 /** Fire-and-forget: thumbs, progress and the like must never interrupt watching. */
-export function sendEvent(ev: { type: string; videoId?: string; channelId?: string; seconds?: number }): void {
-  post('/api/event', ev).catch(() => undefined);
+export function sendEvent(ev: { type: string; videoId?: string; channelId?: string; seconds?: number }): Promise<unknown> {
+  const mine = post('/api/event', ev).catch(() => undefined);
+  events = Promise.all([events, mine]);
+  return mine;
 }
+
+/** Resolves once everything sent so far has reached the server (or failed), so a page can load what it changed. */
+export const eventsSent = () => events;
 
 export type SettingsBundle = { settings: Settings; has: { youtubeKey: boolean; twitch: boolean }; sections: { id: string; name: string; page?: string }[]; me: { owner: boolean; name: string } };
 

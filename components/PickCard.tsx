@@ -1,8 +1,10 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Clock, EyeOff, ExternalLink, Check, MoreHorizontal, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { formatDuration } from '@/lib/duration';
 import { ago, compact, sendEvent, watchUrl, type Pick } from './api';
+import { SaveButton } from './SaveButton';
+import { isLater, setLater, useSaved } from './saved';
 
 export type PickActions = {
   play: (pick: Pick, queue: Pick[]) => void;
@@ -10,10 +12,10 @@ export type PickActions = {
   toast: (msg: string) => void;
 };
 
-/** One video: thumbnail, title, why it's here, and the thumbs. */
-export function PickCard({ pick, queue, actions, small }: { pick: Pick; queue: Pick[]; actions: PickActions; small?: boolean }) {
+/** One video: thumbnail, title, why it's here, and the thumbs. On a saved list, `extra` buttons for the list take the thumbs' place. */
+export function PickCard({ pick, queue, actions, small, extra }: { pick: Pick; queue: Pick[]; actions: PickActions; small?: boolean; extra?: ReactNode }) {
   const [liked, setLiked] = useState(false);
-  const [later, setLater] = useState(pick.later);
+  const later = isLater(useSaved(), pick);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const moreRef = useRef<HTMLButtonElement>(null);
 
@@ -43,6 +45,7 @@ export function PickCard({ pick, queue, actions, small }: { pick: Pick; queue: P
       {(why || !pick.embeddable) && <div className={`why${pick.isNew ? ' new' : ''}`}>{pick.embeddable ? why : why ? `${why} · opens on YouTube` : 'Opens on YouTube'}</div>}
       {!small && (
         <div className="acts">
+          {extra || <>
           <button className={`iconbtn small${liked ? ' on' : ''}`} data-tip="More like this" aria-label="More like this"
             onClick={() => { sendEvent({ type: liked ? 'unvote' : 'up', videoId: pick.id }); setLiked(!liked); if (!liked) actions.toast(`More from ${pick.channelTitle}`); }}>
             <ThumbsUp className="icon" />
@@ -51,10 +54,12 @@ export function PickCard({ pick, queue, actions, small }: { pick: Pick; queue: P
             onClick={() => { sendEvent({ type: 'down', videoId: pick.id }); actions.gone(pick.id); }}>
             <ThumbsDown className="icon" />
           </button>
+          </>}
           <button className={`iconbtn small${later ? ' on' : ''}`} data-tip="Watch later" aria-label="Watch later"
-            onClick={() => { sendEvent({ type: later ? 'unlater' : 'later', videoId: pick.id }); setLater(!later); if (!later) actions.toast('Saved to Watch Later'); }}>
+            onClick={() => { setLater(pick, !later); actions.toast(later ? 'Taken off Watch Later' : 'Saved to Watch Later'); }}>
             <Clock className="icon" />
           </button>
+          <SaveButton pick={pick} toast={actions.toast} />
           <span className="grow" />
           <button ref={moreRef} className="iconbtn small" aria-label="More" onClick={(e) => {
             e.stopPropagation();

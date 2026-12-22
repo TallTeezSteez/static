@@ -324,18 +324,22 @@ export async function runGather(deps: Deps, opts: { force?: boolean; kinds?: ('u
   return result;
 }
 
+const ON_A_LIST = `exists (select 1 from kv where key like 'list:%' and value->'ids' ? v.id)`; // favorites and playlists keep their videos
+
 /** Drops old catalog videos nobody touched, so the pool stays fresh and the free database stays small. */
 export async function pruneCatalog(db: Db, now: Date): Promise<void> {
   const cutoff = new Date(now.getTime() - 60 * 86400_000);
   await db.query(
     `delete from videos v where coalesce(v.published_at, v.fetched_at) < $1 and v.live_state = 'none' and v.source <> 'lookup'
-       and not exists (select 1 from vstate s where s.video_id = v.id and (s.later or s.progress_s > 0 or s.vote <> 0))`,
+       and not exists (select 1 from vstate s where s.video_id = v.id and (s.later or s.progress_s > 0 or s.vote <> 0))
+       and not ${ON_A_LIST}`,
     [cutoff],
   );
   // Search results are often old videos, so they go by when they were looked up: two days, or sixty once watched.
   await db.query(
     `delete from videos v where v.source = 'lookup'
        and not exists (select 1 from vstate s where s.video_id = v.id and (s.later or s.progress_s > 0 or s.vote <> 0))
+       and not ${ON_A_LIST}
        and v.fetched_at < case when exists (select 1 from seen where seen.video_id = v.id) then $1::timestamptz else $2::timestamptz end`,
     [cutoff, new Date(now.getTime() - 2 * 86400_000)],
   );

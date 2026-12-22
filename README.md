@@ -5,6 +5,7 @@ A picker, live guide, scoreboard and daily paper. One page to open instead of Yo
 - **Watch:** Continue watching, tonight's picks with Reroll, and a row per shelf. The bar at the top opens New (newest first) or any one shelf as an endless list, and Get new videos checks for more. No Shorts, nothing already seen. Learns from thumbs.
 - **Player:** takes the whole window. The queue slides out on the right (Q), T fills the screen, and scrolling away shrinks the video into the corner. The left menu folds to icons (Ctrl+B).
 - **Search:** the bar at the top searches all of YouTube and plays it here. Sort by relevance, newest or views, and narrow by upload date or length. About 100 searches a day are free, shared with the daily gather.
+- **Library:** Watch Later, Favorites and playlists. The bookmark on any video opens a list of places to save it. Each list plays through or shuffles.
 - **Live:** who's live on YouTube and Twitch, plus the week of regular shows.
 - **Sports:** a tab each for football, baseball, NHL, soccer and basketball (switch any off in Settings > Sports), with live scores from ESPN's free feed. Football keeps red-zone games lit up and one click to the game on YouTube. Each favorite team gets a page: record, games, news and videos.
 - **Paper:** a daily front page from RSS feeds, with videos mixed in and the weather.
