@@ -49,13 +49,28 @@ async function main() {
         'A short summary of the article goes here so the front page has something to read under the headline.', i % 4 === 0 ? thumb(i, 'article') : '', String(i * 3 + 1), i < 5 ? 'ai' : 'hvac', i < 5 ? 'AI Daily' : 'HVAC Trade']);
   }
   const side = (abbr: string, name: string, score: number, record: string) => ({ abbr, name, score, logo: '', record });
-  const g = (id: string, state: string, detail: string, home: any, away: any, extra: any = {}) => ({ id, state, detail, clock: '', period: 0, start: new Date(now + 3 * 3600_000).toISOString(), home, away, possession: null, redZone: false, downDistance: '', lastPlay: '', broadcast: 'CBS', ...extra });
-  await pool.query(`insert into kv (key, value) values ('nfl:cache', $1)`, [JSON.stringify({ ok: true, week: 'Week 11', fetchedAt: new Date(now + 86400_000).toISOString(), games: [
+  const g = (id: string, state: string, detail: string, home: any, away: any, extra: any = {}) => ({ id, state, detail, clock: '', period: 0, start: new Date(now + 3 * 3600_000).toISOString(), home, away, possession: null, redZone: false, downDistance: '', lastPlay: '', broadcast: 'CBS', timeSet: true, url: 'https://www.espn.com/', league: 'NFL', ...extra });
+  await pool.query(`insert into kv (key, value) values ('scores:football', $1)`, [JSON.stringify({ ok: true, week: 'Week 11', fetchedAt: new Date(now + 86400_000).toISOString(), games: [
     g('1', 'in', '4:12 - 3rd', side('DEN', 'Broncos', 17, '6-3'), side('KC', 'Chiefs', 20, '8-1'), { possession: 'away', redZone: true, downDistance: '2nd & Goal at DEN 6', lastPlay: 'Pass complete for 14 yards' }),
     g('2', 'in', '9:00 - 2nd', side('SEA', 'Seahawks', 3, '5-4'), side('SF', '49ers', 7, '6-3'), { possession: 'home', downDistance: '1st & 10 at SEA 25' }),
     g('3', 'pre', '', side('DAL', 'Cowboys', 0, '5-4'), side('PHI', 'Eagles', 0, '7-2'), { broadcast: 'NBC' }),
     g('4', 'post', 'Final', side('BUF', 'Bills', 31, '7-3'), side('MIA', 'Dolphins', 10, '3-7')),
   ] })]);
+  const soon = (days: number) => new Date(now + days * 86400_000).toISOString();
+  const eagles = (score: number) => side('PHI', 'Eagles', score, '4-9');
+  const stamped = (value: unknown) => JSON.stringify({ at: soon(1), value });
+  await pool.query(`insert into kv (key, value) values ('scores:soccer', $1), ('scores:nhl', $2), ('team:games:nfl:21', $3), ('team:news:nfl:21', $4), ('team:videos:nfl:21', $5), ('teams:nfl', $6)`, [
+    JSON.stringify({ ok: true, fetchedAt: soon(1), games: [
+      g('s1', 'in', "63'", side('ARS', 'Arsenal', 2, ''), side('MUN', 'Man United', 1, ''), { league: 'Premier League', broadcast: 'USA Net' }),
+      g('s2', 'pre', '', side('VAN', 'Vancouver', 0, ''), side('NE', 'New England', 0, ''), { league: 'MLS', broadcast: 'Apple TV', start: soon(9) })] }),
+    JSON.stringify({ ok: true, fetchedAt: soon(1), games: [g('h1', 'post', 'Final', side('TOR', 'Maple Leafs', 0, '12-20-6'), side('WSH', 'Capitals', 3, '19-15-0'), { league: 'NHL', broadcast: 'NHL Net' })] }),
+    stamped({ record: '4-9', standing: '4th in NFC East', games: [
+      g('t1', 'post', 'Final', eagles(20), side('LAR', 'Rams', 24, '8-5'), { start: soon(-14), broadcast: 'FOX' }), g('t2', 'post', 'Final', eagles(0), side('IND', 'Colts', 27, '9-4'), { start: soon(-7) }),
+      g('t3', 'pre', '', side('DAL', 'Cowboys', 0, '7-6'), eagles(0), { start: soon(3), broadcast: 'NBC' }), g('t4', 'pre', 'TBD', eagles(0), side('NYG', 'Giants', 0, '3-10'), { start: soon(10), timeSet: false })] }),
+    stamped(Array.from({ length: 12 }, (_, i) => ({ url: `https://example.com/eagles/${i}`, title: `Eagles story number ${i + 1}: what the depth chart says about Sunday`, summary: i ? '' : 'A short summary of the story goes here under the headline.', image: i ? '' : thumb(1, 'Eagles story'), source: ['ESPN', 'The Inquirer', 'CBS Sports'][i % 3], publishedAt: soon(-i / 6 - 0.1) }))),
+    stamped([4, 16, 28, 40].map((i) => `seed${String(i).padStart(7, '0')}`)),
+    stamped([['21', 'Philadelphia Eagles', 'Eagles'], ['22', 'Arizona Cardinals', 'Cardinals'], ['7', 'Denver Broncos', 'Broncos']].map(([id, name, short]) => ({ league: 'nfl', id, name, short, logo: '' }))),
+  ]);
   await pool.query(`insert into kv (key, value) values ('weather:40.76,-111.89', $1)`, [JSON.stringify({ place: 'Salt Lake City', at: new Date(now + 86400_000).toISOString(), days: [
     { date: 'a', label: 'Today', high: 48, low: 30, rainChance: 0, words: 'Clear' }, { date: 'b', label: 'Tomorrow', high: 40, low: 25, rainChance: 70, words: 'Snow' }] })]);
   await pool.end();

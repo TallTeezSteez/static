@@ -1,11 +1,12 @@
 // The browser's side of the API: small typed wrappers around fetch.
 import type { Pick, Settings } from '@/lib/types';
-export type { Pick, Settings, Topic, Show, TimeBucket } from '@/lib/types';
+export type { Pick, Settings, Topic, Show, SportId, Team, TimeBucket } from '@/lib/types';
 export type { Home } from '@/lib/picks';
 export type { SearchPage } from '@/lib/search';
 export type { Library } from '@/lib/events';
 export type { LiveData, LiveItem, ShowSlot } from '@/lib/live';
-export type { Game, NflData } from '@/lib/nfl';
+export type { Game, Scores } from '@/lib/sports';
+export type { Story, TeamPage } from '@/lib/team';
 export type { Edition, Article, FeedRow } from '@/lib/paper';
 export type { ReaderFeed, ReaderIndex, ReaderList } from '@/lib/reader';
 export type { GamesPage, Release, PlatformId } from '@/lib/games';
