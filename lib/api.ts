@@ -9,7 +9,7 @@ import { getLive } from './live';
 import { SECTIONS, addFeed, buildEdition, listFeeds, refreshFeeds } from './paper';
 import { getHome, getPicks } from './picks';
 import { markAllRead, readerArticles, readerIndex, subscribe } from './reader';
-import { searchYouTube } from './search';
+import { searchFilters, searchYouTube } from './search';
 import { loadSecrets, loadSettings, saveSecrets, saveSettings, secretFlags } from './settings';
 import { isLeague, isSport } from './leagues';
 import { getScores } from './sports';
@@ -209,7 +209,8 @@ const PRIVATE: Record<string, Handler> = {
     if (!q) return bad('Type something to search for.');
     const { youtubeKey } = await loadSecrets(c.db);
     if (!youtubeKey) return bad('Add your YouTube key first (Settings > Sources).');
-    try { return json(await searchYouTube(c, youtubeKey, q, c.url.searchParams.get('page') || '')); }
+    const p = c.url.searchParams;
+    try { return json(await searchYouTube(c, youtubeKey, q, searchFilters(p.get('sort'), p.get('when')), p.get('page') || '')); }
     catch (e) {
       if (e instanceof QuotaError) return bad("Today's free YouTube searches are used up. They start over at midnight Pacific.", 429);
       if (e instanceof YouTubeError) return bad(`YouTube said: ${e.message}`, 502);

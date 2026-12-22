@@ -69,9 +69,10 @@ export class YouTube {
   }
 
   /** One page of YouTube's own search, for something the owner typed. Every page costs one of the day's 100 searches. */
-  async find(q: string, pageToken = ''): Promise<{ ids: string[]; next: string | null }> {
-    const params: Record<string, string> = { part: 'id', type: 'video', q, maxResults: '50', order: 'relevance', relevanceLanguage: 'en', regionCode: 'US' };
-    if (pageToken) params.pageToken = pageToken;
+  async find(q: string, opts: { pageToken?: string; order?: SearchOpts['order']; publishedAfter?: Date } = {}): Promise<{ ids: string[]; next: string | null }> {
+    const params: Record<string, string> = { part: 'id', type: 'video', q, maxResults: '50', order: opts.order ?? 'relevance', relevanceLanguage: 'en', regionCode: 'US' };
+    if (opts.publishedAfter) params.publishedAfter = opts.publishedAfter.toISOString();
+    if (opts.pageToken) params.pageToken = opts.pageToken;
     const data = await this.get('search', params);
     const ids: string[] = (data.items || []).map((i: any) => i?.id?.videoId).filter(Boolean);
     return { ids: [...new Set(ids)], next: data.nextPageToken || null };

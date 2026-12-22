@@ -2,7 +2,7 @@
 import type { Pick, Settings } from '@/lib/types';
 export type { Pick, Settings, Topic, Show, SportId, Team, TimeBucket } from '@/lib/types';
 export type { Home } from '@/lib/picks';
-export type { SearchPage } from '@/lib/search';
+export type { SearchPage, SearchSort, SearchWhen } from '@/lib/search';
 export type { Library } from '@/lib/events';
 export type { LiveData, LiveItem, ShowSlot } from '@/lib/live';
 export type { Game, Scores } from '@/lib/sports';
