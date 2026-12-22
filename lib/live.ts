@@ -109,7 +109,7 @@ async function youtubeLive(deps: Deps, yt: YouTube, shows: Show[]): Promise<{ li
     if (l.status === 'fulfilled') l.value.forEach((id) => ids.add(id));
     else if (l.reason instanceof QuotaError) throw l.reason;
   }
-  const flagged = await db.query<{ id: string }>(`select id from videos where live_state <> 'none' order by fetched_at desc limit 60`);
+  const flagged = await db.query<{ id: string }>(`select id from videos where live_state <> 'none' and source <> 'lookup' order by fetched_at desc limit 60`);
   flagged.rows.forEach((r) => ids.add(r.id));
   const videos = await yt.videoDetails([...ids].slice(0, 150));
   await upsertVideos(db, videos, settings.topics, 'uploads');

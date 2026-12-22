@@ -1,0 +1,62 @@
+import type { Deps, Pick } from './types';
+import { kvGet, kvSet } from './db';
+import { VIDEO_COLS } from './events';
+import { countSearch, spendSearches, upsertVideos } from './gather';
+import { rowToCandidate, toPick } from './picks';
+import { scoreVideo } from './score';
+import { loadSettings } from './settings';
+import { isShort } from './quality';
+import { QuotaError, YouTube } from './youtube';
+
+const CACHE_MS = 12 * 3600_000; // the same search again inside half a day is answered from here, for free
+export const MAX_QUERY = 200;
+
+export type SearchPage = { results: Pick[]; next: string | null };
+type Saved = { at: string; ids: string[]; next: string | null };
+
+/**
+ * Searches all of YouTube for what the owner typed. Unlike the picks nothing is judged here: seen, hidden and
+ * blocked-word videos all come back, in YouTube's order. Only Shorts are left out.
+ *
+ * Results are saved as 'lookup' videos so Watch Later, progress and thumbs work on them, but a lookup never
+ * turns up in the picks by itself: searching for something once is not asking for more of it.
+ */
+export async function searchYouTube(deps: Deps, key: string, query: string, page = ''): Promise<SearchPage> {
+  const { db } = deps;
+  const q = query.trim().replace(/\s+/g, ' ').slice(0, MAX_QUERY);
+  const cacheKey = `lookup:${page}:${q.toLowerCase()}`;
+  const now = deps.now();
+  const cached = await kvGet<Saved>(db, cacheKey);
+  if (cached && now.getTime() - Date.parse(cached.at) < CACHE_MS) return { results: await loadResults(deps, cached.ids), next: cached.next };
+
+  const yt = new YouTube(key, deps.fetch);
+  let found: { ids: string[]; next: string | null };
+  try {
+    found = await yt.find(q, page);
+    await countSearch(db, now);
+  } catch (e) {
+    if (e instanceof QuotaError) await spendSearches(db, now); // the daily gather can stop trying too
+    throw e;
+  }
+  const videos = (await yt.videoDetails(found.ids)).filter((v) => !isShort(v));
+  await upsertVideos(db, videos, (await loadSettings(db)).topics, 'lookup');
+  const keep = new Set(videos.map((v) => v.id));
+  const ids = found.ids.filter((id) => keep.has(id));
+  await kvSet(db, cacheKey, { at: now.toISOString(), ids, next: found.next } satisfies Saved);
+  return { results: await loadResults(deps, ids), next: found.next };
+}
+
+async function loadResults(deps: Deps, ids: string[]): Promise<Pick[]> {
+  if (ids.length === 0) return [];
+  const r = await deps.db.query<any>(
+    `select ${VIDEO_COLS}, v.live_state, exists (select 1 from seen where seen.video_id = v.id) as seen
+     from videos v left join channels c on c.id = v.channel_id left join vstate s on s.video_id = v.id
+     where v.id = any($1) order by array_position($1::text[], v.id)`, [ids]);
+  return r.rows.map((x) => {
+    const s = scoreVideo(rowToCandidate(x), deps.now());
+    const reason = x.seen ? 'You watched this' : s.isNew && s.progressS <= 30 ? '' : s.reason;
+    const pick: Pick = { ...toPick(s), isNew: false, reason };
+    if (x.live_state !== 'none') pick.live = x.live_state;
+    return pick;
+  });
+}

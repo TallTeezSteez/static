@@ -16,14 +16,19 @@ body { margin: 0; background: var(--ground); color: var(--ink); font-family: var
 .pagehead .sub { color: var(--muted); font-size: var(--fs-sm); }
 .rowhead { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-6) 0 var(--sp-3); }
 .rowhead h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-bold); }
-.topbar { display: none; }
+.topbar { display: flex; justify-content: center; padding: var(--sp-3) var(--sp-6) 0; }
+.topbar > .brand, .topbar > .iconbtn { display: none; }
+@media (min-width: 761px) { .topbar + .playerwrap { margin-top: var(--sp-3); } }
+.topbar .searchbox { flex: 1; min-width: 0; max-width: 620px; }
 .phone-only { display: none; }
 
 @media (max-width: 760px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .side { display: none; }
   .page { padding: var(--sp-3) var(--sp-3) 96px; }
-  .topbar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); position: sticky; top: 0; z-index: var(--z-sticky); background: var(--panel); border-bottom: 1px solid var(--line-soft); }
+  .topbar > .brand { display: flex; }
+  .topbar > .iconbtn { display: inline-flex; }
+  .topbar { align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); position: sticky; top: 0; z-index: var(--z-sticky); background: var(--panel); border-bottom: 1px solid var(--line-soft); }
   .topbar .brand { padding: 0; font-size: var(--fs-lg); }
   .phone-only { display: block; }
   .phonenav { position: fixed; left: 0; right: 0; bottom: 0; padding: 0 var(--sp-3); pointer-events: none; z-index: var(--z-sticky); }

@@ -1,0 +1,116 @@
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Db, Deps } from '@/lib/types';
+import { kvGet } from '@/lib/db';
+import { pruneCatalog, runGather, upsertVideos } from '@/lib/gather';
+import { saveSecrets } from '@/lib/settings';
+import { DEFAULT_TOPICS } from '@/lib/topics';
+import { call, chanId, closeDb, fakeFetch, makeDeps, NOW, signIn, testDb, vidId, video } from './helpers';
+
+const item = (id: string, over: any = {}) => ({
+  id,
+  snippet: { channelId: over.channelId || chanId('S'), channelTitle: 'Searched Chan', title: over.title || `Result ${id}`, description: over.description || '',
+    publishedAt: '2019-01-01T00:00:00Z', categoryId: '28', liveBroadcastContent: over.live || 'none' },
+  contentDetails: { duration: over.duration || 'PT25M' }, statistics: { viewCount: '10' }, status: { embeddable: true },
+});
+
+describe('searching YouTube', () => {
+  let db: Db; let deps: Deps; let cookie: string; let net: ReturnType<typeof fakeFetch>;
+  let found: string[]; let details: Record<string, any>;
+  beforeEach(async () => {
+    db = await testDb();
+    found = [vidId(3), vidId(1), vidId(2)];
+    details = {};
+    net = fakeFetch([
+      ['/search?', (url) => ({ items: found.map((videoId) => ({ id: { videoId } })), nextPageToken: url.includes('pageToken') ? undefined : 'PAGE2' })],
+      ['/videos?', (url) => ({ items: new URL(url).searchParams.get('id')!.split(',').sort().map((id) => item(id, details[id])) })],
+    ]);
+    deps = makeDeps(db, { fetch: net });
+    cookie = await signIn(deps);
+    await saveSecrets(db, { youtubeKey: 'KEY' });
+  });
+  afterAll(closeDb);
+
+  const search = (qs: string) => call(deps, 'GET', `/api/search?${qs}`, undefined, cookie);
+  const event = (body: any) => call(deps, 'POST', '/api/event', body, cookie);
+  const searches = () => net.calls.filter((u) => u.includes('/search?')).length;
+  const ids = (r: any) => r.body.results.map((p: any) => p.id);
+  const pickIds = async () => (await call(deps, 'GET', '/api/picks?n=60', undefined, cookie)).body.picks.map((p: any) => p.id);
+
+  it("returns results in YouTube's order, whatever their age, views or blocked words", async () => {
+    details[vidId(1)] = { title: 'Fortnite prank' };
+    const r = await search('q=canal');
+    expect(ids(r)).toEqual([vidId(3), vidId(1), vidId(2)]);
+    expect(r.body.next).toBe('PAGE2');
+    expect(r.body.results[0]).toMatchObject({ isNew: false, reason: '', durationS: 1500 });
+    expect(net.calls[0]).not.toContain('videoEmbeddable');
+  });
+
+  it('needs a sign-in, a key and some words', async () => {
+    expect((await call(deps, 'GET', '/api/search?q=x')).status).toBe(401);
+    expect((await search('q=%20')).status).toBe(400);
+    await saveSecrets(db, { youtubeKey: '' });
+    expect((await search('q=x')).status).toBe(400);
+    expect(net.calls).toHaveLength(0);
+  });
+
+  it('answers a repeated search without spending another, and counts the ones it spends', async () => {
+    await search('q=Panama%20Canal');
+    expect(ids(await search('q=panama%20%20canal'))).toHaveLength(3);
+    expect(searches()).toBe(1);
+    await search('q=panama%20canal&page=PAGE2');
+    expect(searches()).toBe(2);
+    expect(await kvGet(db, 'search:day')).toMatchObject({ n: 2 });
+  });
+
+  it('leaves out tagged Shorts, keeps short clips and marks live streams', async () => {
+    details[vidId(1)] = { duration: 'PT40S', description: 'wow #shorts' };
+    details[vidId(2)] = { duration: 'PT40S' };
+    details[vidId(3)] = { duration: 'P0D', live: 'live' };
+    const r = await search('q=x');
+    expect(ids(r)).toEqual([vidId(3), vidId(2)]);
+    expect(r.body.results[0].live).toBe('live');
+    expect(r.body.results[1].live).toBeUndefined();
+  });
+
+  it('says so when the day is used up, and tells the gather to stop trying', async () => {
+    deps.fetch = fakeFetch([['/search?', () => new Response(JSON.stringify({ error: { message: 'Quota exceeded for quota metric' } }), { status: 429 })]]);
+    const r = await search('q=x');
+    expect(r.status).toBe(429);
+    expect(r.body.error).toMatch(/used up/);
+    expect((await runGather(deps, { force: true, kinds: ['search'] })).skipped).toContain('search-limit');
+  });
+
+  it('keeps searched videos out of the picks until a gather finds them too', async () => {
+    await search('q=x');
+    expect(await pickIds()).toEqual([]);
+    expect((await call(deps, 'GET', '/api/home', undefined, cookie)).body.counts.catalog).toBe(0);
+    await upsertVideos(db, [video({ id: vidId(1) })], DEFAULT_TOPICS, 'uploads');
+    expect(await pickIds()).toEqual([vidId(1)]);
+    await search('q=y'); // finding it again must not take it back out
+    expect(await pickIds()).toEqual([vidId(1)]);
+  });
+
+  it('works with Watch Later, thumbs, hiding and finishing', async () => {
+    details[vidId(2)] = { channelId: chanId('T') };
+    await search('q=x');
+    await event({ type: 'later', videoId: vidId(1) });
+    await event({ type: 'up', videoId: vidId(1) });
+    await event({ type: 'seen', videoId: vidId(3) });
+    await event({ type: 'hide_channel', channelId: chanId('T') });
+    const lib = (await call(deps, 'GET', '/api/library', undefined, cookie)).body;
+    expect(lib.later.map((p: any) => p.id)).toEqual([vidId(1)]);
+    expect(lib.recent.map((p: any) => p.id)).toEqual([vidId(3)]);
+    expect(lib.hiddenChannels).toEqual([{ id: chanId('T'), title: 'Searched Chan' }]);
+    expect((await db.query('select rating, watch_count from channels where id = $1', [chanId('S')])).rows[0]).toEqual({ rating: 1, watch_count: 1 });
+    expect((await search('q=x')).body.results[0].reason).toBe('You watched this');
+  });
+
+  it('clears out old results nobody touched and keeps the rest', async () => {
+    await search('q=x');
+    await event({ type: 'later', videoId: vidId(1) });
+    await event({ type: 'seen', videoId: vidId(2) });
+    await db.query(`update videos set fetched_at = $1`, [new Date(NOW.getTime() - 3 * 86400_000)]);
+    await pruneCatalog(db, NOW);
+    expect((await db.query<any>('select id from videos order by id')).rows.map((x) => x.id)).toEqual([vidId(1), vidId(2)]);
+  });
+});

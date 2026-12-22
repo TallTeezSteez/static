@@ -27,8 +27,9 @@ type Stamp = { at: string };
  * Saves videos into the catalog. Topics are added to, never taken away, so a search topic sticks.
  * A video also gets its channel's shelf (starter channels have one), so it shows there even when
  * its title has none of the shelf's words.
+ * A 'lookup' is something the owner searched for: kept out of the picks until a gather finds it as well.
  */
-export async function upsertVideos(db: Db, videos: Video[], topics: Topic[], source: 'uploads' | 'search', extraTopic?: Map<string, string>): Promise<void> {
+export async function upsertVideos(db: Db, videos: Video[], topics: Topic[], source: 'uploads' | 'search' | 'lookup', extraTopic?: Map<string, string>): Promise<void> {
   const channelIds = [...new Set(videos.map((v) => v.channelId).filter(Boolean))];
   const channelTopic = new Map<string, string>();
   if (channelIds.length) {
@@ -58,6 +59,7 @@ export async function upsertVideos(db: Db, videos: Video[], topics: Topic[], sou
          title = excluded.title, channel_title = excluded.channel_title, description = excluded.description,
          duration_s = excluded.duration_s, views = excluded.views, embeddable = excluded.embeddable,
          live_state = excluded.live_state, scheduled_start = excluded.scheduled_start, thumb = excluded.thumb,
+         source = case when videos.source = 'lookup' then excluded.source else videos.source end,
          made_for_kids = excluded.made_for_kids, lang = excluded.lang,
          topics = (select coalesce(array_agg(distinct t), '{}') from unnest(videos.topics || excluded.topics) as t),
          fetched_at = now()`,
@@ -88,7 +90,7 @@ export async function reclassifyCatalog(db: Db, topics: Topic[]): Promise<void> 
 
 async function unknownIds(db: Db, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
-  const r = await db.query<{ id: string }>(`select id from videos where id = any($1) and live_state = 'none'`, [ids]);
+  const r = await db.query<{ id: string }>(`select id from videos where id = any($1) and live_state = 'none' and source <> 'lookup'`, [ids]);
   const known = new Set(r.rows.map((x) => x.id));
   return ids.filter((id) => !known.has(id));
 }
@@ -167,7 +169,7 @@ async function gatherUploads(deps: Deps, yt: YouTube, topics: Topic[]): Promise<
     error = e.message;
   }
   await db.query(`update channels c set live_prone = true where not live_prone and exists
-                  (select 1 from videos v where v.channel_id = c.id and v.live_state <> 'none')`);
+                  (select 1 from videos v where v.channel_id = c.id and v.live_state <> 'none' and v.source <> 'lookup')`);
   return { channels: done, videos: saved, error };
 }
 
@@ -186,6 +188,20 @@ function quotaDay(now: Date): string {
 }
 
 type SearchDay = { day: string; n: number };
+
+async function addSearches(db: Db, now: Date, add: number, atLeast: number): Promise<void> {
+  const day = quotaDay(now);
+  // in one statement, so a search typed while a gather is running isn't lost from the count
+  await db.query(
+    `insert into kv (key, value) values ('search:day', jsonb_build_object('day', $1::text, 'n', greatest($2::int, $3::int)))
+     on conflict (key) do update set updated_at = now(), value = jsonb_build_object('day', $1::text, 'n',
+       greatest($3::int, $2::int + case when kv.value->>'day' = $1::text then (kv.value->>'n')::int else 0 end))`,
+    [day, add, atLeast]);
+}
+/** Counts one search the owner typed. His come out of the same daily 100, so the gather does fewer to make room. */
+export const countSearch = (db: Db, now: Date) => addSearches(db, now, 1, 0);
+/** YouTube says the day's searches are gone: nothing else should try until tomorrow. */
+export const spendSearches = (db: Db, now: Date) => addSearches(db, now, 0, SEARCH_DAILY_CAP);
 
 async function gatherSearch(deps: Deps, yt: YouTube, topics: Topic[], blockWords: string[]): Promise<{ queries: number; videos: number; error?: string; skipped?: string }> {
   const { db } = deps;
@@ -221,7 +237,7 @@ async function gatherSearch(deps: Deps, yt: YouTube, topics: Topic[], blockWords
     });
   }
   // Count the tries, not the successes: a failed search still came out of the day's allowance.
-  await kvSet(db, 'search:day', { day, n: outOfQuota ? SEARCH_DAILY_CAP : usedToday + attempted } satisfies SearchDay);
+  await addSearches(db, now, attempted, outOfQuota ? SEARCH_DAILY_CAP : 0);
 
   try {
     const fresh = await unknownIds(db, [...found.keys()]);
@@ -307,10 +323,18 @@ export async function runGather(deps: Deps, opts: { force?: boolean; kinds?: ('u
 export async function pruneCatalog(db: Db, now: Date): Promise<void> {
   const cutoff = new Date(now.getTime() - 60 * 86400_000);
   await db.query(
-    `delete from videos v where coalesce(v.published_at, v.fetched_at) < $1 and v.live_state = 'none'
+    `delete from videos v where coalesce(v.published_at, v.fetched_at) < $1 and v.live_state = 'none' and v.source <> 'lookup'
        and not exists (select 1 from vstate s where s.video_id = v.id and (s.later or s.progress_s > 0 or s.vote <> 0))`,
     [cutoff],
   );
+  // Search results are often old videos, so they go by when they were looked up: two days, or sixty once watched.
+  await db.query(
+    `delete from videos v where v.source = 'lookup'
+       and not exists (select 1 from vstate s where s.video_id = v.id and (s.later or s.progress_s > 0 or s.vote <> 0))
+       and v.fetched_at < case when exists (select 1 from seen where seen.video_id = v.id) then $1::timestamptz else $2::timestamptz end`,
+    [cutoff, new Date(now.getTime() - 2 * 86400_000)],
+  );
+  await db.query(`delete from kv where key like 'lookup:%' and updated_at < $1`, [new Date(now.getTime() - 86400_000)]);
   await db.query('delete from vstate s where not exists (select 1 from videos v where v.id = s.video_id)');
   await db.query(`delete from gather_log where started_at < $1`, [cutoff]);
 }

@@ -155,7 +155,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
           <div>
             <h2>{title}</h2>
             <div className="muted">{channel}</div>
-            {pick && <div className="why">{pick.reason}</div>}
+            {pick?.reason && <div className="why">{pick.reason}</div>}
           </div>
           <div className="cluster">
             {pick && (
