@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ExternalLink, Search as Glass, X } from 'lucide-react';
 import { get, type Pick, type SearchPage, type SearchSort, type SearchWhen } from './api';
 import { PickCard, type PickActions } from './PickCard';
+import { CardSkeletons } from './Skeleton';
 
 /** The search pill at the top of every page. It searches on Enter, not while typing: each search counts against the day's 100. */
 export function SearchBar({ query, onSearch, onClear }: { query: string; onSearch: (q: string) => void; onClear: () => void }) {
@@ -34,6 +35,7 @@ export function SearchBar({ query, onSearch, onClear }: { query: string; onSearc
       <Glass className="icon" />
       <input ref={box} className="bare" type="text" enterKeyHint="search" placeholder="Search YouTube" aria-label="Search YouTube"
         maxLength={200} autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} />
+      {!text && <kbd title="Press / to search">/</kbd>}
       {text && <button type="button" className="iconbtn" aria-label="Clear search" onClick={() => { setText(''); onClear(); }}><X className="icon" /></button>}
     </form>
   );
@@ -96,6 +98,7 @@ export default function Search({ query, actions, hasKey, openSettings }: Props) 
     <div className="page">
       <div className="pagehead">
         <h1>{query}</h1>
+        <span className="grow" />
         <div className="filters">
           <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as SearchSort)}>
             {SORTS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
@@ -117,7 +120,7 @@ export default function Search({ query, actions, hasKey, openSettings }: Props) 
           {error} <a className="btn small" href={onYouTube} target="_blank" rel="noopener noreferrer"><ExternalLink className="icon" /> Search on YouTube</a>
         </div>
       )}
-      {busy && hasKey && <div className="center"><span className="spinner" /></div>}
+      {busy && hasKey && (results.length ? <div className="center"><span className="spinner" /></div> : <CardSkeletons />)}
       {!busy && !error && shown.length === 0 && (
         <div className="muted">{results.length ? 'Nothing that long in these results.' : when !== 'any' ? 'Nothing from that stretch of time. Try a longer one.' : 'YouTube found nothing for that. Try other words.'}</div>
       )}

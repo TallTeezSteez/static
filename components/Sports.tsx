@@ -1,9 +1,11 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Bell, BellOff, ExternalLink, Plus, Tv } from 'lucide-react';
+import { Bell, BellOff, ExternalLink, Plus, SlidersHorizontal, Tv } from 'lucide-react';
 import { SPORTS } from '@/lib/leagues';
 import { ago, get, type Game, type Scores, type Settings, type SportId, type Story, type Team, type TeamPage } from './api';
 import { PickCard, type PickActions } from './PickCard';
+import Row from './Row';
+import Tabs from './Tabs';
 
 /** A short two-tone chime for a new red-zone trip. No sound file needed. */
 function chime() {
@@ -61,20 +63,20 @@ function GameCard({ g, nflLink, tz, showLeague, showDay }: { g: Game; nflLink: s
     );
   };
   return (
-    <div className={`game${g.redZone ? ' rz' : ''}`}>
+    <div className={`game ${g.state}${g.redZone ? ' rz' : ''}`}>
       <div className="top">
         {g.redZone && <span className="pill err">Red zone</span>}
-        <span>{g.state === 'pre' ? startText(g, tz) : day ? `${g.detail} · ${day}` : g.detail}</span>
+        <span className="clock">{g.state === 'pre' ? startText(g, tz) : day ? `${g.detail}, ${day}` : g.detail}</span>
         <span className="grow" />
-        <span>{[showLeague && g.league, g.broadcast].filter(Boolean).join(' · ')}</span>
+        <span>{[showLeague && g.league, g.broadcast].filter(Boolean).join(', ')}</span>
       </div>
       <div className="teams">{row('away')}{row('home')}</div>
-      {g.state === 'in' && <div className="sit"><b>{g.downDistance}</b>{g.downDistance && g.lastPlay ? ' · ' : ''}{g.lastPlay}</div>}
+      {g.state === 'in' && (g.downDistance || g.lastPlay) && <div className="sit"><b>{g.downDistance}</b> {g.lastPlay}</div>}
       <div className="cluster">
         {g.state === 'post'
           ? <a className="btn small" href={highlightsLink(g)} target="_blank" rel="noopener noreferrer"><ExternalLink className="icon" /> Highlights</a>
           : nfl && <a className={`btn small${g.redZone ? ' soft' : ''}`} href={gameLink(nflLink, g)} target="_blank" rel="noopener noreferrer"><Tv className="icon" /> {g.state === 'in' ? 'Watch this game' : 'Find this game'}</a>}
-        {g.url && !(nfl && g.state === 'pre') && <a className="btn small" href={g.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="icon" /> Game details</a>}
+        {g.url && !(nfl && g.state === 'pre') && <a className="btn small ghost" href={g.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="icon" /> Game details</a>}
       </div>
     </div>
   );
@@ -119,8 +121,8 @@ function Board({ sport, name, nflLink, tz }: { sport: SportId; name: string; nfl
   return (
     <>
       <div className="pagehead">
-        <h2>{name}</h2>
-        <span className="sub">{data.week ? `${data.week} · ` : ''}scores {ago(data.fetchedAt) === '1 min ago' ? 'just now' : ago(data.fetchedAt)}</span>
+        <h1>{name}</h1>
+        <span className="sub">{data.week ? `${data.week}, ` : ''}scores {ago(data.fetchedAt) === '1 min ago' ? 'just now' : ago(data.fetchedAt)}</span>
         <span className="grow" />
         {football && (
           <>
@@ -142,8 +144,8 @@ function Board({ sport, name, nflLink, tz }: { sport: SportId; name: string; nfl
 
 function StoryLine({ s, lead }: { s: Story; lead?: boolean }) {
   const link = (inside: React.ReactNode) => <a href={s.url} target="_blank" rel="noopener noreferrer">{inside}</a>;
-  const byline = <div className="byline"><span>{s.source}</span><span>·</span><span>{ago(s.publishedAt)}</span></div>;
-  if (!lead) return <div className="art"><h4>{link(s.title)}</h4>{byline}</div>;
+  const byline = <div className="byline"><b>{s.source}</b><span>{ago(s.publishedAt)}</span></div>;
+  if (!lead) return <div className="art"><div><h4>{link(s.title)}</h4>{byline}</div></div>;
   return (
     <div className="lead">
       {s.image && link(<img src={s.image} alt="" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />)}
@@ -182,16 +184,24 @@ function TeamView({ team, settings, actions, openSettings }: { team: Team; setti
 
   return (
     <>
-      <div className="pagehead teamhead">
+      <div className="teamhead">
+        {team.logo && <img className="mark" src={team.logo} alt="" aria-hidden="true" />}
         {team.logo && <img src={team.logo} alt="" />}
         <div>
-          <h2>{team.name}</h2>
-          <span className="sub">{[data.record, data.standing].filter(Boolean).join(' · ')}</span>
+          <h1>{team.name}</h1>
+          <div className="sub">{data.record && <b>{data.record}</b>} {data.standing}</div>
         </div>
       </div>
       {!data.scoresOk && <div className="notice warn">Games aren&apos;t available right now. ESPN&apos;s free feed isn&apos;t answering.</div>}
       {data.live && <><div className="rowhead"><h2>On now</h2></div>{cards([data.live])}</>}
       {data.next.length > 0 && <><div className="rowhead"><h2>Coming up</h2></div>{cards(data.next)}</>}
+
+      {(data.videos.length === 0 || data.videoNote) && <div className="rowhead"><h2>Videos</h2></div>}
+      {data.videoNote === 'no-key' && <div className="notice">Videos need your free YouTube key. <button className="btn small" onClick={() => openSettings('sources')}>Add key</button></div>}
+      {data.videoNote === 'quota' && <div className="notice">Today&apos;s free YouTube searches are used up. Videos come back after midnight Pacific.</div>}
+      {data.videoNote === 'unavailable' && <div className="notice warn">YouTube isn&apos;t answering right now.</div>}
+      {!data.videoNote && data.videos.length === 0 && <div className="muted">Nothing new on YouTube from the last 10 days.</div>}
+      {data.videos.length > 0 && <Row name="Videos">{data.videos.map((p) => <PickCard key={p.id} pick={p} queue={data.videos} actions={actions} />)}</Row>}
 
       <div className="rowhead"><h2>News</h2></div>
       {first ? (
@@ -203,13 +213,6 @@ function TeamView({ team, settings, actions, openSettings }: { team: Team; setti
           </div>
         </div>
       ) : <div className="muted">No news came in for this team. It checks again every 15 minutes.</div>}
-
-      <div className="rowhead"><h2>Videos</h2></div>
-      {data.videoNote === 'no-key' && <div className="notice">Videos need your free YouTube key. <button className="btn small" onClick={() => openSettings('sources')}>Add key</button></div>}
-      {data.videoNote === 'quota' && <div className="notice">Today&apos;s free YouTube searches are used up. Videos come back after midnight Pacific.</div>}
-      {data.videoNote === 'unavailable' && <div className="notice warn">YouTube isn&apos;t answering right now.</div>}
-      {!data.videoNote && data.videos.length === 0 && <div className="muted">Nothing new on YouTube from the last 10 days.</div>}
-      {data.videos.length > 0 && <div className="grid">{data.videos.map((p) => <PickCard key={p.id} pick={p} queue={data.videos} actions={actions} />)}</div>}
 
       {data.results.length > 0 && <><div className="rowhead"><h2>Last games</h2></div>{cards(data.results)}</>}
     </>
@@ -235,16 +238,12 @@ export default function Sports({ settings, actions, openSettings }: { settings: 
 
   return (
     <div className="page">
-      <div className="pagehead">
-        <h1>Sports</h1>
-        <div className="segmented sporttabs">
-          {teams.map((t) => (
-            <button key={teamKey(t)} className={tab === teamKey(t) ? 'on' : ''} onClick={() => choose(teamKey(t))}>{t.logo && <img src={t.logo} alt="" />}{t.short}</button>
-          ))}
-          {sports.map((s) => <button key={s.id} className={tab === s.id ? 'on' : ''} onClick={() => choose(s.id)}>{s.name}</button>)}
-          {teams.length === 0 && <button onClick={() => openSettings('sports')}><Plus className="icon" /> Your team</button>}
-        </div>
-      </div>
+      <Tabs label="Sports" value={tab} onPick={choose}
+        items={[...teams.map((t) => ({ id: teamKey(t), name: t.short, logo: t.logo })), ...sports.map((x) => ({ id: x.id as string, name: x.name }))]}>
+        <button className="btn ghost gather" onClick={() => openSettings('sports')} aria-label={teams.length ? 'Choose teams and sports' : 'Add your team'}>
+          {teams.length ? <SlidersHorizontal className="icon" /> : <Plus className="icon" />} <span>{teams.length ? 'Teams and sports' : 'Add your team'}</span>
+        </button>
+      </Tabs>
       {sport && <Board key={sport.id} sport={sport.id} name={sport.name} nflLink={settings.nflLink} tz={settings.tz} />}
       {team && <TeamView key={teamKey(team)} team={team} settings={settings} actions={actions} openSettings={openSettings} />}
       {!tab && <div className="notice">Every sport is switched off. <button className="btn small" onClick={() => openSettings('sports')}>Pick some</button></div>}

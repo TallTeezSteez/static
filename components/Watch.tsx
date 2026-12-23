@@ -2,8 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, RefreshCw, Shuffle } from 'lucide-react';
 import { ago, get, post, type Home, type Pick, type TimeBucket } from './api';
+import Feature, { FEATURED } from './Feature';
 import Feed from './Feed';
 import Row from './Row';
+import { CardSkeletons } from './Skeleton';
+import Tabs from './Tabs';
 import { PickCard, type PickActions } from './PickCard';
 
 type Props = {
@@ -132,7 +135,7 @@ export default function Watch({ actions, version, arrived, onNewSeen, openSettin
   });
 
   if (error) return <div className="page"><div className="notice err">{error} <button className="btn small" onClick={load}>Try again</button></div></div>;
-  if (!home) return <div className="center"><span className="spinner" /></div>;
+  if (!home) return <div className="page"><CardSkeletons n={12} /></div>;
 
   const empty = home.counts.catalog === 0;
   const shelf = home.shelves.find((s) => s.id === view);
@@ -146,8 +149,8 @@ export default function Watch({ actions, version, arrived, onNewSeen, openSettin
   return (
     <div className="page" ref={page}>
       {empty ? (
-        <div className="tonight">
-          <div className="rowhead"><h2>Three steps and it starts filling up</h2></div>
+        <div className="welcome">
+          <div className="pagehead"><h1>Three steps and it starts filling up</h1></div>
           <div className="checklist">
             <div className="step">
               <span className={`num${home.hasKey ? ' done' : ''}`}>{home.hasKey ? <Check className="icon" /> : 1}</span>
@@ -170,40 +173,41 @@ export default function Watch({ actions, version, arrived, onNewSeen, openSettin
         </div>
       ) : (
         <>
-          <div className="watchbar">
-            <nav className="shelfbar" aria-label="Shelves">
-              <button className={view === 'home' ? 'on' : ''} onClick={() => setView('home')}>For you</button>
-              <button className={view === 'new' ? 'on' : ''} onClick={() => setView('new')}>New {arrived > 0 && view !== 'new' && <span className="n">{arrived}</span>}</button>
-              {home.shelves.map((s) => <button key={s.id} className={view === s.id ? 'on' : ''} onClick={() => setView(s.id)}>{s.name}</button>)}
-            </nav>
-            <button className="btn" onClick={gatherNow} disabled={busy === 'gather'} aria-label="Get new videos"
+          <Tabs label="Shelves" value={shelf || view === 'new' ? view : 'home'} onPick={setView}
+            items={[{ id: 'home', name: 'For you' }, { id: 'new', name: 'New', count: view === 'new' ? 0 : arrived }, ...home.shelves.map((x) => ({ id: x.id, name: x.name }))]}>
+            <button className="btn ghost gather" onClick={gatherNow} disabled={busy === 'gather'} aria-label="Get new videos"
               title={home.lastGather ? `Last checked ${ago(home.lastGather)}` : undefined}>
               {busy === 'gather' ? <span className="spinner" /> : <RefreshCw className="icon" />} <span>Get new videos</span>
             </button>
-          </div>
+          </Tabs>
 
           {view === 'home' || (view !== 'new' && !shelf) ? (
             <>
-              {home.resume.length > 0 && (
-                <Row name="Continue watching">
-                  {home.resume.map((p) => <PickCard key={p.id} pick={p} queue={home.resume} actions={actions} small />)}
-                </Row>
-              )}
-
-              <div className="watchhead">
+              <div className="pagehead">
                 <h1>Tonight&apos;s picks</h1>
-                {lengths}
                 <span className="grow" />
-                <button className="btn primary" onClick={() => reroll()} disabled={busy === 'tonight'} title="Reroll (R)">
+                {lengths}
+                <button className="btn" onClick={() => reroll()} disabled={busy === 'tonight'} title="Reroll (R)">
                   {busy === 'tonight' ? <span className="spinner" /> : <Shuffle className="icon" />} Reroll
                 </button>
               </div>
               {home.tonight.length === 0 ? (
-                <div className="muted">{dry ? 'Nothing that length right now. Try another length, or get new videos.' : 'Nothing left to pick from. New videos come in every morning, or get some now.'}</div>
-              ) : (
-                <div className="grid">
-                  {home.tonight.map((p) => <PickCard key={p.id} pick={p} queue={home.tonight} actions={actions} />)}
-                </div>
+                <div className="muted blank">{dry ? 'Nothing that length right now. Try another length, or get new videos.' : 'Nothing left to pick from. New videos come in every morning, or get some now.'}</div>
+              ) : <Feature picks={home.tonight} actions={actions} />}
+
+              {home.resume.length > 0 && (
+                <Row name="Continue watching">
+                  {home.resume.map((p) => <PickCard key={p.id} pick={p} queue={home.resume} actions={actions} />)}
+                </Row>
+              )}
+
+              {home.tonight.length > FEATURED && (
+                <section>
+                  <div className="rowhead"><h2>More for tonight</h2></div>
+                  <div className="grid">
+                    {home.tonight.slice(FEATURED).map((p) => <PickCard key={p.id} pick={p} queue={home.tonight} actions={actions} />)}
+                  </div>
+                </section>
               )}
 
               {home.shelves.map((s) => (
@@ -217,9 +221,9 @@ export default function Watch({ actions, version, arrived, onNewSeen, openSettin
             </>
           ) : (
             <>
-              <div className="watchhead">
+              <div className="pagehead">
                 <h1>{shelf ? shelf.name : 'New'}</h1>
-                {!shelf && <span className="sub">Newest first{home.lastGather ? ` · last checked ${ago(home.lastGather)}` : ''}</span>}
+                {!shelf && <span className="sub">Newest first{home.lastGather ? `, last checked ${ago(home.lastGather)}` : ''}</span>}
                 <span className="grow" />
                 {lengths}
               </div>

@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CalendarDays, ChevronLeft, ChevronRight, List, RefreshCw } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Gamepad2, List, RefreshCw } from 'lucide-react';
 import { get, post, type GamesPage, type PlatformId, type Release } from './api';
 import { Lead, Row } from './Paper';
 
@@ -32,9 +32,13 @@ function ReleaseRow({ r, today }: { r: Release; today: string }) {
   const when = !r.exact ? r.label : r.day === today ? 'Today' : r.day === addDays(today, 1) ? 'Tomorrow' : fmt(r.day, { weekday: 'short', month: 'short', day: 'numeric' });
   const body = (
     <>
-      {r.cover ? <img src={r.cover} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} /> : <span className="nocover" />}
-      <span className="what"><b>{r.name}</b><Platforms list={r.platforms} /></span>
+      <span className="cover">
+        <Gamepad2 className="icon" />
+        {r.cover && <img src={r.cover} alt="" loading="lazy" onError={(e) => { (e.target as HTMLImageElement).style.visibility = 'hidden'; }} />}
+      </span>
       <span className={`when${r.day === today && r.exact ? ' now' : ''}`}>{when}</span>
+      <b>{r.name}</b>
+      <Platforms list={r.platforms} />
     </>
   );
   return r.url ? <a className="rel" href={r.url} target="_blank" rel="noopener noreferrer">{body}</a> : <div className="rel">{body}</div>;
@@ -56,14 +60,14 @@ function ReleaseList({ releases, today }: { releases: Release[]; today: string }
     return out;
   }, [releases, today]);
   return (
-    <>
+    <div className="relgroups">
       {groups.map((g) => (
         <div className="relgroup" key={g.name}>
           <h3>{g.name} <span className="muted">{g.items.length}</span></h3>
           <div className="rels">{g.items.map((r) => <ReleaseRow key={`${r.gameId}:${r.day}`} r={r} today={today} />)}</div>
         </div>
       ))}
-    </>
+    </div>
   );
 }
 
@@ -175,11 +179,9 @@ export default function Games({ toast, openSettings }: Props) {
   return (
     <div className="page">
       <div className="paper gamespage">
-        <div className="masthead">
-          <div>
-            <h1>Games</h1>
-            <div className="date">PC, Xbox and PlayStation: what&apos;s coming out and what&apos;s happening</div>
-          </div>
+        <div className="pagehead">
+          <h1>Games</h1>
+          <span className="grow" />
           <div className="cluster">
             <div className="segmented" role="group" aria-label="Platform">
               {FILTERS.map((f) => <button key={f.id} className={`${filter === f.id ? 'on ' : ''}f-${f.id}`} onClick={() => setFilter(f.id)}>{f.name}</button>)}
@@ -218,22 +220,21 @@ export default function Games({ toast, openSettings }: Props) {
           {hidden > 0 && releases.length > 0 && <div className="muted fine">{hidden} smaller games are hidden. &quot;Show everything&quot; brings them in.</div>}
         </section>
 
-        {data.feedProblems > 0 && (
-          <div className="notice warn" style={{ marginTop: 16 }}>
-            <span className="grow">{data.feedProblems} of the gaming feeds {data.feedProblems === 1 ? "isn't" : "aren't"} answering.</span>
-            <button className="btn small" onClick={() => openSettings('paper')}>See which</button>
-          </div>
-        )}
         {news.length === 0 && <section className="psection"><h2>News</h2><div className="muted">No gaming news yet. It fills in every morning, or press the refresh button at the top.</div></section>}
         {news.map((s) => (
           <section className="psection" key={s.id}>
-            <h2 className={s.platform ? `h-${s.platform}` : ''}>{s.name === 'Gaming' ? 'News: all platforms' : `News: ${s.name}`}</h2>
+            <h2 className={s.platform ? `h-${s.platform}` : ''}>{s.name === 'Gaming' ? 'News for every platform' : `${s.name} news`}</h2>
             <div className="pcols">
               <Lead a={s.articles[0]} />
               <div>{s.articles.slice(1).map((a) => <Row key={a.id} a={a} />)}</div>
             </div>
           </section>
         ))}
+        {data.feedProblems > 0 && (
+          <div className="footnote">
+            {data.feedProblems} of the gaming feeds {data.feedProblems === 1 ? "isn't" : "aren't"} answering. <button className="btn link" onClick={() => openSettings('paper')}>See which</button>
+          </div>
+        )}
       </div>
     </div>
   );

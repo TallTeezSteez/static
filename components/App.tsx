@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Gamepad2, Library as LibraryIcon, Newspaper, PanelLeftClose, PanelLeftOpen, Rss, PlayCircle, Radio, Settings as Gear, Trophy } from 'lucide-react';
+import { Clock, Gamepad2, Heart, Library as LibraryIcon, ListVideo, Newspaper, PanelLeftClose, PanelLeftOpen, Rss, PlayCircle, Radio, Search as Glass, Settings as Gear, Trophy, X, type LucideIcon } from 'lucide-react';
 import { installDialogKeys } from '@/theme/dialog-keys.js';
 import { get, post, putSettings, type Pick, type SettingsBundle } from './api';
 import { Join, NoDatabase, SignIn } from './Gate';
@@ -15,6 +15,7 @@ import Settings, { applyLook } from './Settings';
 import Sports from './Sports';
 import Watch from './Watch';
 import type { PickActions } from './PickCard';
+import { useSaved } from './saved';
 
 type Status = { db: boolean; setup: boolean; authed: boolean; error?: string };
 const TABS = [
@@ -36,6 +37,7 @@ export default function App() {
   const [bundle, setBundle] = useState<SettingsBundle | null>(null);
   const [tabWanted, setTabState] = useState<TabId>('watch');
   const [invite, setInvite] = useState<string | null>(null); // the secret from an invite link, until it's used or passed over
+  const [list, setList] = useState<string | null>(null); // the Library list that's open
   const [query, setQuery] = useState(''); // what he searched YouTube for; results cover the tab until he picks one
   const [now, setNow] = useState<NowPlaying | null>(null);
   const [settingsAt, setSettingsAt] = useState<string | null>(null);
@@ -61,8 +63,9 @@ export default function App() {
     mainRef.current?.scrollTo({ top: playerHeight() });
   }, []);
 
-  const setTab = useCallback((t: TabId) => {
+  const setTab = useCallback((t: TabId, openList: string | null = null) => {
     setTabState(t);
+    setList(openList);
     setQuery('');
     toPageTop();
     try { history.replaceState(null, '', t === 'watch' ? location.pathname : `#${t}`); } catch { /* fine */ }
@@ -183,12 +186,12 @@ export default function App() {
   const tabs = shown.length ? shown : [...TABS];
   const tab = tabs.some((t) => t.id === tabWanted) ? tabWanted : tabs[0].id; // the open page was just switched off
   const commands = [
-    ...tabs.map((t) => ({ name: `Go to ${t.name}`, run: () => setTab(t.id) })),
-    { name: 'Settings', run: () => setSettingsAt('look') },
-    { name: 'Settings: add your YouTube key or import', run: () => setSettingsAt('sources') },
-    { name: 'Customize what shows up', run: () => setSettingsAt('customize') },
-    { name: 'Close the player', run: closePlayer },
-    { name: mini ? 'Open the left menu' : 'Fold the left menu', run: toggleMenu },
+    ...tabs.map((t) => ({ name: `Go to ${t.name}`, Icon: t.Icon, run: () => setTab(t.id) })),
+    { name: 'Settings', Icon: Gear, run: () => setSettingsAt('look') },
+    { name: 'Settings: add your YouTube key or import', Icon: Gear, run: () => setSettingsAt('sources') },
+    { name: 'Customize what shows up', Icon: Gear, run: () => setSettingsAt('customize') },
+    ...(now ? [{ name: 'Close the player', Icon: X, run: closePlayer }] : []),
+    { name: mini ? 'Open the left menu' : 'Fold the left menu', Icon: mini ? PanelLeftOpen : PanelLeftClose, run: toggleMenu },
   ];
 
   return (
@@ -201,8 +204,9 @@ export default function App() {
           </button>
         </div>
         {tabs.map(({ id, name, Icon }) => (
-          <button key={id} className={`navbtn${tab === id && !query ? ' on' : ''}`} onClick={() => setTab(id)} aria-label={name} title={mini ? name : undefined}><Icon className="icon" /> <span>{name}</span></button>
+          <button key={id} className={`navbtn${tab === id && !query && !list ? ' on' : ''}`} aria-current={tab === id && !query ? 'page' : undefined} onClick={() => setTab(id)} aria-label={name} title={mini ? name : undefined}><Icon className="icon" /> <span>{name}</span></button>
         ))}
+        {!mini && tabs.some((t) => t.id === 'library') && <SideLists open={tab === 'library' && !query ? list : null} onOpen={(id) => setTab('library', id)} />}
         <span className="grow" />
         <button className="navbtn" onClick={() => setSettingsAt('look')} aria-label="Settings" title={mini ? 'Settings' : undefined}><Gear className="icon" /> <span>Settings</span></button>
       </aside>
@@ -224,7 +228,7 @@ export default function App() {
         {!query && tab === 'paper' && <Paper actions={actions} openSettings={openSettings} tz={settings.tz} />}
         {!query && tab === 'reader' && <Reader toast={toast} openSettings={openSettings} />}
         {!query && tab === 'games' && <Games toast={toast} openSettings={openSettings} />}
-        {!query && tab === 'library' && <Library actions={actions} />}
+        {!query && tab === 'library' && <Library actions={actions} open={list} onOpen={(id) => setTab('library', id)} />}
         <div className="phonenav phone-only">
           <nav className="bottomnav">
             {tabs.map(({ id, name, Icon }) => (
@@ -238,27 +242,54 @@ export default function App() {
         <Settings bundle={bundle} tabs={TABS.map(({ id, name }) => ({ id, name }))} section={settingsAt} onSection={setSettingsAt} onChange={setBundle} toast={toast}
           onClose={closeSettings} onDataChanged={() => setVersion((v) => v + 1)} />
       )}
-      {palette && <Palette commands={commands} onClose={() => setPalette(false)} />}
+      {palette && <Palette commands={commands} onSearch={search} onClose={() => setPalette(false)} />}
       {toastMsg && <div className="toast" role="status">{toastMsg}</div>}
     </div>
   );
 }
 
-/** Ctrl+K: type a few letters, press Enter. */
-function Palette({ commands, onClose }: { commands: { name: string; run: () => void }[]; onClose: () => void }) {
+const LISTS_SHOWN = 6;
+/** Under Library in the left menu: the saved lists, one click away. */
+function SideLists({ open, onOpen }: { open: string | null; onOpen: (id: string) => void }) {
+  const { lists } = useSaved();
+  const row = (id: string, name: string, Icon: LucideIcon) => (
+    <button key={id} className={`navbtn sub${open === id ? ' on' : ''}`} aria-current={open === id ? 'page' : undefined} onClick={() => onOpen(id)}><Icon className="icon" /> <span>{name}</span></button>
+  );
+  return (
+    <div className="sidelists">
+      {row('later', 'Watch Later', Clock)}
+      {(lists || []).slice(0, LISTS_SHOWN).map((l) => row(l.id, l.name, l.id === 'favorites' ? Heart : ListVideo))}
+    </div>
+  );
+}
+
+type Command = { name: string; Icon: LucideIcon; run: () => void };
+
+/** Ctrl+K: type a few letters and press Enter. Whatever he typed can also go straight to a YouTube search. */
+function Palette({ commands, onSearch, onClose }: { commands: Command[]; onSearch: (q: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
-  const shown = commands.filter((c) => c.name.toLowerCase().includes(q.toLowerCase()));
-  const run = (c: { run: () => void }) => { onClose(); c.run(); };
+  const [at, setAt] = useState(0);
+  const text = q.trim();
+  const shown: Command[] = commands.filter((c) => c.name.toLowerCase().includes(text.toLowerCase()));
+  if (text) shown.push({ name: `Search YouTube for "${text}"`, Icon: Glass, run: () => onSearch(text) });
+  const run = (c: Command) => { onClose(); c.run(); };
+  const step = (n: number) => setAt((i) => (i + n + shown.length) % shown.length);
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="dialog narrow" role="dialog" aria-label="Commands">
-        <div className="bodypad">
-          <input autoFocus type="text" placeholder="Type a command…" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: '100%' }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && shown[0]) run(shown[0]); if (e.key === 'Escape') onClose(); }} />
-        </div>
+      <div className="dialog palette" role="dialog" aria-label="Commands">
+        <input autoFocus type="text" placeholder="Go somewhere or search YouTube" aria-label="Command" value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && shown[at]) { e.preventDefault(); run(shown[at]); }
+            else if (e.key === 'ArrowDown') { e.preventDefault(); step(1); }
+            else if (e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+            else if (e.key === 'Escape') onClose();
+          }} />
         <div className="palette-list">
-          {shown.map((c) => <button key={c.name} className="navbtn" onClick={() => run(c)}>{c.name}</button>)}
-          {shown.length === 0 && <div className="muted" style={{ padding: 10 }}>No command like that.</div>}
+          {shown.map((c, i) => (
+            <button key={c.name} ref={(el) => { if (i === at) el?.scrollIntoView({ block: 'nearest' }); }} className={`navbtn${i === at ? ' on' : ''}`} onMouseMove={() => setAt(i)} onClick={() => run(c)}>
+              <c.Icon className="icon" /> {c.name}
+            </button>
+          ))}
         </div>
       </div>
     </div>
