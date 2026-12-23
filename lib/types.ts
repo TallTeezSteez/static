@@ -58,6 +58,7 @@ export type Pick = {
   reason: string;
   progressS: number;
   later: boolean;
+  seen?: boolean; // only set on the Subscriptions page, where watched videos stay in the list
   live?: 'live' | 'upcoming'; // only set on search results; the picks never hold a stream
 };
 

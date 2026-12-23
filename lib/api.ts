@@ -14,6 +14,7 @@ import { searchFilters, searchYouTube } from './search';
 import { loadSecrets, loadSettings, saveSecrets, saveSettings, secretFlags } from './settings';
 import { isLeague, isSport } from './leagues';
 import { getScores } from './sports';
+import { connectAccount, disconnectAccount, getSubChannel, getSubVideos, getSubs, setSubscribed } from './subs';
 import { getTeamPage, listTeams } from './team';
 import { cleanLogin, followsAuthUrl, importFollows, listTwitchChannels } from './twitch';
 import { QuotaError, YouTube, YouTubeError } from './youtube';
@@ -272,17 +273,41 @@ const PRIVATE: Record<string, Handler> = {
     if (!found) return bad("Couldn't find that channel. Paste its link or @handle.", 404);
     await c.db.query(
       `insert into channels (id, title, source, rating) values ($1, $2, 'manual', 1)
-       on conflict (id) do update set hidden = false, rating = greatest(channels.rating, 1), title = excluded.title`,
+       on conflict (id) do update set rating = greatest(channels.rating, 1), title = excluded.title`,
       [found.id, found.title]);
+    await setSubscribed(c.db, found.id, true);
     return json({ ok: true, channel: found });
   },
+
+  'GET /api/subs': async (c) => json(await getSubs(c)),
+
+  'GET /api/subs/videos': async (c) => json(await getSubVideos(c, c.url.searchParams.get('after') || '')),
+
+  'GET /api/subs/channel': async (c) => {
+    const page = await getSubChannel(c, c.url.searchParams.get('id') || '');
+    return page ? json(page) : bad("Static doesn't have that channel.", 404);
+  },
+
+  'PUT /api/subs': async (c) => {
+    if (typeof c.body?.id !== 'string' || typeof c.body.on !== 'boolean') return bad('Which channel?');
+    return (await setSubscribed(c.db, c.body.id, c.body.on)) ? json({ ok: true }) : bad("Static doesn't have that channel.", 404);
+  },
+
+  // Matching a YouTube account's public subscriptions: once now, then daily with the gather.
+  'POST /api/subs/account': async (c) => {
+    const r = await connectAccount(c, String(c.body?.input || ''));
+    return 'error' in r ? bad(r.error) : json(r);
+  },
+
+  'DELETE /api/subs/account': async (c) => { await disconnectAccount(c.db); return json({ ok: true }); },
 
   'POST /api/refresh': async (c) => {
     // "only" lets the page ask for videos and the paper in two short requests instead of one long one.
     const force = !!c.body?.force;
     const only = c.body?.only;
-    const gather = only === 'paper' ? undefined : await runGather(c, { force });
-    const feeds = only === 'videos' ? undefined : await refreshFeeds(c, { force });
+    // "channels" checks his channels without spending any of the day's searches.
+    const gather = only === 'paper' ? undefined : await runGather(c, { force, kinds: only === 'channels' ? ['uploads'] : undefined });
+    const feeds = only === 'videos' || only === 'channels' ? undefined : await refreshFeeds(c, { force });
     return json({ gather, feeds });
   },
 

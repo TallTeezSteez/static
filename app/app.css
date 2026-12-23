@@ -270,6 +270,23 @@ body { margin: 0; background: var(--ground); color: var(--ink); font-family: var
 .savemenu .newlist input { flex: 1; min-width: 0; }
 .savemenu .newlist .btn { width: auto; flex: none; }
 
+/* ---------- subscriptions ---------- */
+.subs .rowhead.first { margin-top: 0; }
+.subs .pagehead .chanpic { width: 44px; height: 44px; }
+.chanpic { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--r-pill); overflow: hidden; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-lg); font-weight: var(--fw-bold); }
+.chanpic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.chans { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: var(--sp-2); }
+.chan { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; padding: var(--sp-3); border: 0; border-radius: var(--r-lg); background: var(--fill-soft); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.chan:hover { background: var(--fill-hover); }
+.chan:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chan .who { display: grid; gap: 2px; min-width: 0; }
+.chan .who > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chan .muted { font-size: var(--fs-xs); }
+.findchan { width: 200px; }
+.addchan { max-width: 520px; margin-bottom: var(--sp-4); }
+.matchbox { max-width: 620px; }
+@media (max-width: 760px) { .findchan { flex: 1 1 auto; width: auto; min-width: 0; } }
+
 /* ---------- live ---------- */
 /* YouTube and Twitch each keep one color everywhere: the filter, the headings, the badge on each picture. */
 .youtube { --plat: var(--red); } .twitch { --plat: var(--mauve); }

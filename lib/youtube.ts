@@ -78,6 +78,29 @@ export class YouTube {
     return { ids: [...new Set(ids)], next: data.nextPageToken || null };
   }
 
+  /** Everyone an account is subscribed to. YouTube only gives them to a plain key when the account shows them publicly; otherwise it answers 403. */
+  async subscriptions(channelId: string): Promise<{ id: string; title: string }[]> {
+    const out = new Map<string, string>();
+    let pageToken = '';
+    for (let page = 0; page < 60; page++) { // 3,000 channels
+      const data = await this.get('subscriptions', { part: 'snippet', channelId, maxResults: '50', ...(pageToken ? { pageToken } : {}) });
+      for (const it of data.items || []) if (it?.snippet?.resourceId?.channelId) out.set(it.snippet.resourceId.channelId, it.snippet.title || '');
+      pageToken = data.nextPageToken || '';
+      if (!pageToken) break;
+    }
+    return [...out].map(([id, title]) => ({ id, title }));
+  }
+
+  /** Each channel's picture. Channels YouTube no longer has are left out. */
+  async channelPhotos(ids: string[]): Promise<Record<string, string>> {
+    const batches = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50));
+    const answers = await Promise.all(batches.map((b) => this.get('channels', { part: 'snippet', id: b.join(','), maxResults: '50' })));
+    return Object.fromEntries(answers.flatMap((a) => a.items || []).map((it: any) => {
+      const t = it.snippet?.thumbnails || {};
+      return [it.id, (t.medium || t.default || t.high || {}).url || ''];
+    }));
+  }
+
   /** Finds a channel from what a person would paste: a channel id, an @handle, or a channel link. */
   async resolveChannel(input: string): Promise<{ id: string; title: string } | null> {
     const text = input.trim();

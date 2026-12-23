@@ -3,6 +3,7 @@
 A picker, live guide, scoreboard and daily paper. One page to open instead of YouTube.
 
 - **Watch:** a wall of recommended videos that keeps loading as you scroll, with Shuffle (R) for a different set and a filter by length. Anything half-watched is in the Library under Continue watching. The bar at the top opens New (newest first) or any one shelf as an endless list, and Get new videos checks for more. No Shorts, nothing already seen. Learns from thumbs.
+- **Subscriptions:** everything the channels you're subscribed to put out, newest first, and the channels themselves with a page each. Give it your YouTube @handle once (subscriptions set to public) and the list is matched every day, or import a Google Takeout file.
 - **Player:** takes the whole window. The queue slides out on the right (Q), T fills the screen, and scrolling away shrinks the video into the corner. The left menu folds to icons (Ctrl+B).
 - **Search:** the bar at the top searches all of YouTube and plays it here. Sort by relevance, newest or views, and narrow by upload date or length. About 100 searches a day are free, shared with the daily gather.
 - **Library:** Watch Later, Favorites and playlists. The bookmark on any video opens a list of places to save it. Each list plays through or shuffles, and sits in the left menu for one click.
