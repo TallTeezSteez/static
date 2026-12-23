@@ -38,6 +38,7 @@ export default function Reader({ toast, openSettings }: Props) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const [url, setUrl] = useState('');
   const [section, setSection] = useState('reader');
   const asked = useRef(0);
@@ -102,6 +103,7 @@ export default function Reader({ toast, openSettings }: Props) {
     try {
       const r = await post<{ url: string; added: number }>('/api/reader/subscribe', { url: url.trim(), section });
       setUrl('');
+      setAddOpen(false);
       toast(r.added ? `Added. ${r.added} articles came in.` : 'Added. Nothing new in it yet.');
       const i = await loadIndex();
       const feed = i?.feeds.find((f) => f.url === r.url);
@@ -159,28 +161,25 @@ export default function Reader({ toast, openSettings }: Props) {
                 <span className="toggle"><input type="checkbox" checked={unreadOnly} onChange={(e) => setUnreadOnly(e.target.checked)} /><span /></span>
               </label>
             )}
-            {pick !== 'saved' && <button className="btn small" onClick={markAll}><CheckCheck className="icon" /> Mark all read</button>}
+            {pick !== 'saved' && <button className="btn small" onClick={markAll} aria-label="Mark all read"><CheckCheck className="icon" /> <span>Mark all read</span></button>}
+            <button className={`btn small${addOpen ? ' soft' : ''}`} onClick={() => setAddOpen(!addOpen)} aria-expanded={addOpen} aria-label="Add a feed"><Plus className="icon" /> <span>Add a feed</span></button>
             <button className="iconbtn" onClick={refresh} disabled={busy} aria-label="Check for new articles" data-tip="Check for new articles">
               {busy ? <span className="spinner" /> : <RefreshCw className="icon" />}
             </button>
           </div>
 
+          {addOpen && (
           <form className="radd" onSubmit={(e) => { e.preventDefault(); add(); }}>
-            <input type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" placeholder="Add a feed: paste a site or feed link" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Feed or site link" />
+            <input autoFocus type="text" inputMode="url" autoCapitalize="off" autoCorrect="off" placeholder="Add a feed: paste a site or feed link" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Feed or site link" />
             <select value={section} onChange={(e) => setSection(e.target.value)} aria-label="Where it goes">
               <option value="reader">Reader only</option>
               {index.sections.filter((s) => s.id !== 'reader').map((s) => <option key={s.id} value={s.id}>Also in: {s.name}</option>)}
             </select>
             <button className="btn" type="submit" disabled={adding || !url.trim()}>{adding ? <span className="spinner" /> : <Plus className="icon" />} Add</button>
           </form>
+          )}
 
           {current?.problem && <div className="notice warn"><span className="grow">This feed isn&apos;t answering: {current.problem}.</span></div>}
-          {pick === 'all' && problems > 0 && (
-            <div className="notice warn">
-              <span className="grow">{problems} of your feeds {problems === 1 ? "isn't" : "aren't"} answering.</span>
-              <button className="btn small" onClick={() => openSettings('paper')}>See which</button>
-            </div>
-          )}
 
           {!list && <div className="center"><span className="spinner" /></div>}
           {list && list.articles.length === 0 && (
@@ -191,6 +190,11 @@ export default function Reader({ toast, openSettings }: Props) {
           )}
           {list && list.articles.map((a) => <Story key={a.id} a={a} onRead={onRead} />)}
           {list?.more && <div className="rmore"><button className="btn" onClick={() => loadList(pick, unreadOnly, nextOffset())}>Show more</button></div>}
+          {list && pick === 'all' && problems > 0 && (
+            <div className="footnote">
+              {problems} of your feeds {problems === 1 ? "isn't" : "aren't"} answering. <button className="btn link" onClick={() => openSettings('paper')}>See which</button>
+            </div>
+          )}
         </section>
       </div>
     </div>

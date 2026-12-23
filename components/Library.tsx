@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ListVideo, Pencil, Play, Plus, Shuffle, Trash2, X } from 'lucide-react';
 import { get, eventsSent, sendEvent, type Library as LibraryData, type ListPage, type Pick } from './api';
 import { PickCard, type PickActions } from './PickCard';
+import Row from './Row';
+import { CardSkeletons } from './Skeleton';
 import { deleteList, newList, renameList, saved, setLater, setOnList, swapOnList, useSaved } from './saved';
 
 const isPlaylist = (id: string) => id.startsWith('l_');
@@ -31,9 +33,9 @@ function useFresh<T>(path: string): { data: T | null; error: string; setData: (d
 }
 
 /** Everything he saved: Continue watching, Watch Later, Favorites, playlists, what he watched, and the channels he hid. */
-export default function Library({ actions }: { actions: PickActions }) {
-  const [open, setOpen] = useState<string | null>(null); // the list whose own page is showing
-  return open ? <OpenList key={open} id={open} actions={actions} onBack={() => setOpen(null)} /> : <Overview actions={actions} onOpen={setOpen} />;
+export default function Library({ actions, open, onOpen }: { actions: PickActions; open: string | null; onOpen: (id: string | null) => void }) {
+  // `open` is the list whose own page is showing
+  return open ? <OpenList key={open} id={open} actions={actions} onBack={() => onOpen(null)} /> : <Overview actions={actions} onOpen={onOpen} />;
 }
 
 /** Takes a video off whichever list it's shown on. */
@@ -55,28 +57,22 @@ function Overview({ actions, onOpen }: { actions: PickActions; onOpen: (id: stri
   const { data: lib, error, setData } = useFresh<LibraryData>('/api/library');
   const [naming, setNaming] = useState(false);
 
-  if (!lib) return error ? <div className="page"><div className="notice err">{error}</div></div> : <div className="center"><span className="spinner" /></div>;
+  if (!lib) return error ? <div className="page"><div className="notice err">{error}</div></div> : <div className="page library"><CardSkeletons /></div>;
 
-  const row = (id: 'continue' | 'later' | 'favorites' | 'recent', name: string, emptyText: string, picks: Pick[]) => (
-    <section key={id}>
-      <div className="rowhead">
-        <h2>{name}</h2>
-        {picks.length > 0 && <><span className="muted">{lib.counts[id]}</span><span className="grow" /><button className="btn link" onClick={() => onOpen(id)}>See all</button></>}
-      </div>
-      {picks.length === 0 ? <div className="muted">{emptyText}</div> : (
-        <div className="scroller">
-          {picks.map((p) => <PickCard key={p.id} pick={p} queue={picks} actions={actions} extra={id === 'recent' ? undefined : <RemoveButton listId={id} pick={p} actions={actions} />} />)}
-        </div>
-      )}
-    </section>
+  const row = (id: 'continue' | 'later' | 'favorites' | 'recent', name: string, emptyText: string, picks: Pick[]) => picks.length === 0 ? (
+    <section className="shelf" key={id}><div className="rowhead"><h2>{name}</h2></div><div className="muted blank">{emptyText}</div></section>
+  ) : (
+    <Row key={id} name={name} count={lib.counts[id]} onOpen={() => onOpen(id)}>
+      {picks.map((p) => <PickCard key={p.id} pick={p} queue={picks} actions={actions} extra={id === 'recent' ? undefined : <RemoveButton listId={id} pick={p} actions={actions} />} />)}
+    </Row>
   );
 
   return (
     <div className="page library">
       <div className="pagehead"><h1>Library</h1></div>
       {lib.continueWatching.length > 0 && row('continue', 'Continue watching', '', lib.continueWatching)}
-      {row('later', 'Watch Later', 'Tap the clock on any video to save it here. It leaves by itself once you watch it.', lib.later)}
-      {row('favorites', 'Favorites', 'Tap the bookmark on any video and pick Favorites. These stay until you take them off.', lib.favorites)}
+      {row('later', 'Watch Later', 'Use the clock on any video to save it here. It leaves by itself once you watch it.', lib.later)}
+      {row('favorites', 'Favorites', 'Use the bookmark on any video and pick Favorites. These stay until you take them off.', lib.favorites)}
       <section>
         <div className="rowhead">
           <h2>Playlists</h2>
@@ -84,8 +80,8 @@ function Overview({ actions, onOpen }: { actions: PickActions; onOpen: (id: stri
           <span className="grow" />
           <button className="btn small" onClick={() => setNaming(true)}><Plus className="icon" /> New playlist</button>
         </div>
-        {lib.playlists.length === 0 ? <div className="muted">Make one for hunts, builds, or anything you want to play in a row.</div> : (
-          <div className="grid">
+        {lib.playlists.length === 0 ? <div className="muted blank">Make one for hunts, builds, or anything you want to play in a row.</div> : (
+          <div className="grid lists">
             {lib.playlists.map((l) => (
               <button key={l.id} className="listtile" onClick={() => onOpen(l.id)}>
                 <span className={`cover n${l.thumbs.length}`}>{l.thumbs.length ? l.thumbs.map((t, i) => <img key={i} src={t} alt="" loading="lazy" />) : <ListVideo className="icon" />}</span>
@@ -100,7 +96,7 @@ function Overview({ actions, onOpen }: { actions: PickActions; onOpen: (id: stri
       {lib.hiddenChannels.length > 0 && (
         <section>
           <div className="rowhead"><h2>Hidden channels</h2></div>
-          <div className="card hiddenlist">
+          <div className="hiddenlist">
             {lib.hiddenChannels.map((c) => (
               <div className="listrow" key={c.id}>
                 <span className="name">{c.title}</span>
@@ -123,7 +119,7 @@ function OpenList({ id, actions, onBack }: { id: string; actions: PickActions; o
   const [dialog, setDialog] = useState<'rename' | 'delete' | null>(null);
   const back = <button className="iconbtn" onClick={onBack} aria-label="Back to Library" data-tip="Library"><ArrowLeft className="icon" /></button>;
 
-  if (!list) return error ? <div className="page library"><div className="pagehead">{back}<h1>Library</h1></div><div className="notice err">{error}</div></div> : <div className="center"><span className="spinner" /></div>;
+  if (!list) return error ? <div className="page library"><div className="pagehead">{back}<h1>Library</h1></div><div className="notice err">{error}</div></div> : <div className="page library"><CardSkeletons /></div>;
   const { picks } = list;
 
   function shuffle() {
@@ -153,7 +149,7 @@ function OpenList({ id, actions, onBack }: { id: string; actions: PickActions; o
           {isPlaylist(id) && <button className="iconbtn danger" onClick={() => setDialog('delete')} data-tip="Delete" aria-label="Delete playlist"><Trash2 className="icon" /></button>}
         </div>
       </div>
-      {picks.length === 0 ? <div className="muted">Nothing here yet. Tap the bookmark on any video to add it.</div> : (
+      {picks.length === 0 ? <div className="muted blank">Nothing here yet. Use the bookmark on any video to add it.</div> : (
         <div className="grid">
           {picks.map((p, i) => (
             <PickCard key={p.id} pick={p} queue={picks} actions={actions} extra={id === 'recent' ? undefined : (

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { get, type Pick, type TimeBucket } from './api';
 import { PickCard, type PickActions } from './PickCard';
+import { CardSkeletons } from './Skeleton';
 
 type Props = {
   shelf?: string;
@@ -67,9 +68,10 @@ export default function Feed({ shelf, sort, time, skip, onLoaded, actions, empty
   return (
     <>
       {picks.length > 0 && <div className="grid">{picks.map((p) => <PickCard key={p.id} pick={p} queue={picks} actions={actions} />)}</div>}
+      {!done && !error && picks.length === 0 && <CardSkeletons />}
       <div className="feedend" ref={end}>
         {error ? <div className="notice err">{error} <button className="btn small" onClick={more}>Try again</button></div>
-          : !done ? <span className="spinner" />
+          : !done ? picks.length > 0 && <span className="spinner" />
           : picks.length ? "That's everything for now. New videos come in every morning." : emptyText}
       </div>
     </>

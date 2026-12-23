@@ -4,6 +4,7 @@ import { ExternalLink, Play, RefreshCw } from 'lucide-react';
 import { ago, compact, get, type LiveData, type LiveItem, type ShowSlot } from './api';
 import { PLATFORM, PlatformBadge, PlatformLogo, type PlatformName } from './Platform';
 import type { NowPlaying } from './Player';
+import { CardSkeletons } from './Skeleton';
 
 type Props = { playLive: (now: NowPlaying) => void; openSettings: (section: string) => void; tz: string };
 
@@ -60,7 +61,7 @@ export default function Live({ playLive, openSettings, tz }: Props) {
   }, [load]);
 
   if (error && !data) return <div className="page"><div className="notice err">{error}</div></div>;
-  if (!data) return <div className="center"><span className="spinner" /></div>;
+  if (!data) return <div className="page"><CardSkeletons /></div>;
 
   const play = (i: LiveItem) => playLive(i.platform === 'twitch'
     ? { kind: 'twitch', login: i.id, title: i.title, channel: i.channel }
