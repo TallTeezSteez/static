@@ -315,6 +315,7 @@ body { margin: 0; background: var(--ground); color: var(--ink); font-family: var
 .livecard:hover .who { color: var(--accent); }
 .livecard .what { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: var(--fs-sm); line-height: 1.35; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .livecard .facts { display: flex; align-items: center; gap: var(--sp-2); max-width: 100%; margin-top: 6px; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
+.livecard .facts:has(.fresh) { flex-wrap: wrap; }
 .livecard .facts .pill { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .face { display: grid; grid-template: 100% / 100%; place-items: center; flex: none; width: 44px; height: 44px; border-radius: var(--r-pill); overflow: hidden; background: var(--surface); color: var(--muted); font-weight: var(--fw-bold); }
 .face img { width: 100%; height: 100%; object-fit: cover; display: block; }
