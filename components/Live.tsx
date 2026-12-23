@@ -23,6 +23,12 @@ const savedFilter = (): Filter => {
   try { const v = localStorage.getItem(FILTER_KEY); return v === 'youtube' || v === 'twitch' ? v : 'all'; } catch { return 'all'; }
 };
 
+/** A streamer's profile picture, or their first letter when there isn't one. */
+function Face({ url, name }: { url?: string; name: string }) {
+  const [broken, setBroken] = useState(false);
+  return <span className="face" aria-hidden="true">{url && !broken ? <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} /> : name.slice(0, 1).toUpperCase()}</span>;
+}
+
 /** Who comes first, then what: the channel is the headline, the stream's title sits under it. */
 export function LiveCard({ item, onPlay, followed }: { item: LiveItem; onPlay: () => void; followed?: boolean }) {
   const started = item.startsAt && Date.parse(item.startsAt) <= Date.now() ? `Started ${ago(item.startsAt)}` : '';
@@ -33,9 +39,12 @@ export function LiveCard({ item, onPlay, followed }: { item: LiveItem; onPlay: (
         <PlatformBadge platform={item.platform} />
         {item.viewers !== null && <span className="dur frost"><span className="livedot" /> {compact(item.viewers)} watching</span>}
       </span>
-      <b className="who">{item.channel}</b>
-      {item.title && <span className="what">{item.title}</span>}
-      {(item.game || started || followed) && <span className="facts">{followed && <span className="fresh">You follow</span>}{item.game && <span className="pill">{item.game}</span>}{started && <span>{started}</span>}</span>}
+      <Face url={item.face} name={item.channel} />
+      <span className="words">
+        <b className="who">{item.channel}</b>
+        {item.title && <span className="what">{item.title}</span>}
+        {(item.game || started || followed) && <span className="facts">{followed && <span className="fresh">You follow</span>}{item.game && <span className="pill">{item.game}</span>}{started && <span>{started}</span>}</span>}
+      </span>
     </button>
   );
 }
@@ -47,15 +56,15 @@ export const liveNow = (i: LiveItem): NowPlaying => (i.platform === 'twitch'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-type ComingProps = { platform: PlatformName; thumb?: string; name: string; when: string; live?: boolean; title?: string; days?: number[]; url: string; onPlay?: () => void };
+type ComingProps = { platform: PlatformName; thumb?: string; face?: string; name: string; when: string; live?: boolean; title?: string; days?: number[]; url: string; onPlay?: () => void };
 
 /** Something that isn't on yet, or a regular show. Plays here when it's live, otherwise opens its page. */
-function ComingCard({ platform, thumb, name, when, live, title, days, url, onPlay }: ComingProps) {
+function ComingCard({ platform, thumb, face, name, when, live, title, days, url, onPlay }: ComingProps) {
   const inner = (
     <>
       <span className={`shot ${platform}`}>{thumb ? <img src={thumb} alt="" loading="lazy" /> : <PlatformLogo platform={platform} />}</span>
       <span className="about">
-        <b className="who">{name}</b>
+        <span className="named"><Face url={face} name={name} /><b className="who">{name}</b></span>
         <span className={`when${live ? ' now' : ''}`}>{live && <span className="livedot" />}{when}</span>
         {title && <span className="what">{title}</span>}
         {days && (
@@ -152,7 +161,7 @@ export default function Live({ playLive, openSettings, tz }: Props) {
           <div className="rowhead"><h2>Scheduled streams</h2></div>
           <div className="soonlist">
             {upcoming.map((u) => (
-              <ComingCard key={u.id} platform={u.platform} thumb={u.thumb} name={u.channel} title={u.title} url={u.url}
+              <ComingCard key={u.id} platform={u.platform} thumb={u.thumb} face={u.face} name={u.channel} title={u.title} url={u.url}
                 when={u.startsAt ? `${dayOf(u.startsAt)} at ${clock(u.startsAt)}` : 'Soon'} />
             ))}
           </div>
@@ -169,7 +178,7 @@ export default function Live({ playLive, openSettings, tz }: Props) {
             {shows.map((s) => {
               const stream = streamFor(s);
               return (
-                <ComingCard key={s.showId} platform={s.platform} thumb={s.thumb} name={s.name} days={s.days} url={s.url} live={s.live}
+                <ComingCard key={s.showId} platform={s.platform} thumb={s.thumb} face={s.face} name={s.name} days={s.days} url={s.url} live={s.live}
                   when={s.live ? 'Live now' : `${s.dayLabel} ${s.approx ? 'around' : 'at'} ${clock(s.startsAt)}`} onPlay={stream && (() => play(stream))} />
               );
             })}

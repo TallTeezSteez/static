@@ -153,6 +153,7 @@ describe('the live half of a search', () => {
       ['search/channels', () => (twitchDown ? new Response('no', { status: 500 }) : { data: [chan('shroudfan'), chan('shroud'), chan('random'), chan('shroud_clips')] })],
       ['search/categories', () => ({ data: [{ id: '7', name: 'Valorant' }, { id: '8', name: 'Valorant Mobile' }] })],
       ['game_id=7', () => ({ data: [stream('tenz', 3000, { game_name: 'Valorant' })] })],
+      ['helix/users', () => ({ data: [{ login: 'tenz', profile_image_url: 'tenz.png' }] })],
       ['helix/streams', (url) => { const asked = new URL(url).searchParams.getAll('user_login'); return { data: on.filter((s) => asked.includes(s.user_login)) }; }],
     ]);
     deps = makeDeps(db, { fetch: net });
@@ -165,7 +166,7 @@ describe('the live half of a search', () => {
   it('puts the exact name first, then viewers, and leaves out loose matches', async () => {
     const r = await find('Shroud');
     expect(r.live.map((i: any) => i.id)).toEqual(['shroud', 'shroudfan']);
-    expect(r.live[0]).toMatchObject({ platform: 'twitch', viewers: 50, followed: false, thumb: 'https://t/440x248.jpg' });
+    expect(r.live[0]).toMatchObject({ platform: 'twitch', viewers: 50, followed: false, thumb: 'https://t/440x248.jpg', face: 'https://t/shroud.png' });
     expect(r.channels.map((c: any) => [c.login, c.live])).toEqual([['shroud', true], ['shroudfan', true], ['shroud_clips', false]]);
     expect(net.calls.some((u) => u.includes('googleapis'))).toBe(false);
   });
@@ -178,7 +179,7 @@ describe('the live half of a search', () => {
   });
 
   it("shows a game's biggest streams when the search is that game", async () => {
-    expect((await find('valorant')).live.map((i: any) => i.id)).toEqual(['tenz']);
+    expect((await find('valorant')).live.map((i: any) => [i.id, i.face])).toEqual([['tenz', 'tenz.png']]);
   });
 
   it('keeps going when Twitch is down or not set up', async () => {

@@ -57,6 +57,19 @@ export class YouTube {
     return out;
   }
 
+  /** Profile pictures by channel id. */
+  async channelFaces(ids: string[]): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (let i = 0; i < ids.length; i += 50) {
+      const data = await this.get('channels', { part: 'snippet', id: ids.slice(i, i + 50).join(','), maxResults: '50' });
+      for (const it of data.items || []) {
+        const t = it.snippet?.thumbnails || {};
+        out[it.id] = (t.medium || t.default || {}).url || '';
+      }
+    }
+    return out;
+  }
+
   async search(q: string, opts: SearchOpts = {}): Promise<string[]> {
     const params: Record<string, string> = {
       part: 'id', type: 'video', q, maxResults: String(opts.max ?? 25), order: opts.order ?? 'viewCount',

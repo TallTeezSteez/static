@@ -1,4 +1,5 @@
 import type { Deps } from './types';
+import { getFaces, type FaceKey } from './faces';
 import { getLive, type LiveItem } from './live';
 import { listTwitchChannels, searchTwitch, twitchReady, type TwitchStream } from './twitch';
 import { loadSecrets } from './settings';
@@ -53,6 +54,11 @@ export async function searchLive(deps: Deps, query: string): Promise<LiveSearch>
     ...mine.map((i) => ({ ...i, followed: true })),
     ...rest.map((i) => ({ ...i, followed: follows.has(i.id) })),
   ].sort((a, b) => Number(b.followed) - Number(a.followed) || Number(named(b)) - Number(named(a)) || byViewers(a, b)).slice(0, MAX_LIVE);
+  const pictures = new Map((twitch?.channels || []).map((c) => [c.login, c.picture])); // the search already brought these
+  for (const i of live) if (i.platform === 'twitch') i.face ||= pictures.get(i.id);
+  const faceless = live.filter((i) => i.platform === 'twitch' && !i.face);
+  const faces = await getFaces(deps, null, faceless.map((i): FaceKey => `twitch:${i.id}`));
+  for (const i of faceless) i.face = faces[`twitch:${i.id}`];
 
   const onNow = new Set([...have, ...(twitch?.streams || []).map((s) => s.login)]);
   const exact = (c: { login: string; name: string }) => c.login === squeezed(query) || squeezed(c.name) === squeezed(query);

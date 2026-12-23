@@ -1,6 +1,7 @@
 import type { Deps, Show } from './types';
 import { kvGet, kvSet } from './db';
 import { loadSecrets, loadSettings } from './settings';
+import { getFaces, type FaceKey } from './faces';
 import { upsertVideos } from './gather';
 import { liveStreams, twitchReady } from './twitch';
 import { QuotaError, YouTube } from './youtube';
@@ -15,6 +16,8 @@ export type LiveItem = {
   startsAt: string | null;
   url: string;
   game?: string;
+  channelId?: string; // YouTube only
+  face?: string; // the streamer's profile picture
 };
 
 export type ShowSlot = {
@@ -23,6 +26,7 @@ export type ShowSlot = {
   streamId?: string; // the live stream to play when the show is on
   days?: number[]; // every weekday it airs, 0 = Sunday
   thumb?: string;
+  face?: string;
 };
 
 export type LiveData = { youtube: LiveItem[]; twitch: LiveItem[]; upcoming: LiveItem[]; week: ShowSlot[]; notes: string[]; at: string };
@@ -79,14 +83,14 @@ export function weekSlots(shows: Show[], now: Date, tz: string, live: LiveItem[]
   return out.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 }
 
-/** A picture for each YouTube show: the one from its channel's newest video. */
-async function showThumbs(deps: Deps, shows: Show[]): Promise<Record<string, string>> {
-  const out: Record<string, string> = {};
+/** What the videos already here say about each YouTube show: its channel, and its newest video's picture. */
+async function showChannels(deps: Deps, shows: Show[]): Promise<Record<string, { channelId: string; thumb: string }>> {
+  const out: Record<string, { channelId: string; thumb: string }> = {};
   for (const show of shows) {
     if (show.platform !== 'youtube') continue;
-    const r = await deps.db.query<{ thumb: string }>(
-      `select thumb from videos where position(lower($1) in lower(channel_title)) > 0 and thumb <> '' order by published_at desc nulls last limit 1`, [show.match]);
-    if (r.rows[0]) out[show.id] = r.rows[0].thumb;
+    const r = await deps.db.query<{ channel_id: string; thumb: string }>(
+      `select channel_id, thumb from videos where position(lower($1) in lower(channel_title)) > 0 and thumb <> '' order by published_at desc nulls last limit 1`, [show.match]);
+    if (r.rows[0]) out[show.id] = { channelId: r.rows[0].channel_id, thumb: r.rows[0].thumb };
   }
   return out;
 }
@@ -134,7 +138,7 @@ async function youtubeLive(deps: Deps, yt: YouTube, shows: Show[]): Promise<{ li
   if (gone.length) await db.query(`update videos set live_state = 'none' where id = any($1)`, [gone]);
 
   const toItem = (v: (typeof videos)[number]): LiveItem => ({
-    platform: 'youtube', id: v.id, title: v.title, channel: v.channelTitle, viewers: v.liveViewers, thumb: v.thumb,
+    platform: 'youtube', id: v.id, title: v.title, channel: v.channelTitle, channelId: v.channelId, viewers: v.liveViewers, thumb: v.thumb,
     startsAt: (v.liveState === 'live' && v.actualStart) || v.scheduledStart, url: `https://www.youtube.com/watch?v=${v.id}`,
   });
   const now = deps.now().getTime();
@@ -159,10 +163,11 @@ export async function getLive(deps: Deps, opts: { force?: boolean } = {}): Promi
   let youtube: LiveItem[] = [];
   let upcoming: LiveItem[] = [];
   let twitch: LiveItem[] = [];
+  const yt = secrets.youtubeKey ? new YouTube(secrets.youtubeKey, deps.fetch) : null;
 
-  if (!secrets.youtubeKey) notes.push('youtube-not-set-up');
+  if (!yt) notes.push('youtube-not-set-up');
   else {
-    try { ({ live: youtube, upcoming } = await youtubeLive(deps, new YouTube(secrets.youtubeKey, deps.fetch), settings.shows)); }
+    try { ({ live: youtube, upcoming } = await youtubeLive(deps, yt, settings.shows)); }
     catch (e) { notes.push(e instanceof QuotaError ? 'youtube-quota' : 'youtube-unavailable'); }
   }
   if (!twitchReady(secrets)) notes.push('twitch-not-set-up');
@@ -174,9 +179,22 @@ export async function getLive(deps: Deps, opts: { force?: boolean } = {}): Promi
       }));
     } catch { notes.push('twitch-unavailable'); }
   }
+  const channels = await showChannels(deps, settings.shows);
+  const thumbs = Object.fromEntries(Object.entries(channels).map(([id, c]) => [id, c.thumb]));
+  const week = weekSlots(settings.shows, now, settings.tz, [...youtube, ...twitch], thumbs);
+  const faceOf = (i: LiveItem): FaceKey => (i.platform === 'twitch' ? `twitch:${i.id}` : `youtube:${i.channelId}`);
+  const showFace = (id: string): FaceKey | null => {
+    const show = settings.shows.find((s) => s.id === id);
+    if (show?.platform === 'twitch') return `twitch:${show.match.toLowerCase()}`;
+    return channels[id] ? `youtube:${channels[id].channelId}` : null;
+  };
+  const everyone = [...youtube, ...twitch, ...upcoming];
+  const faces = await getFaces(deps, yt, [...everyone.map(faceOf), ...week.map((s) => showFace(s.showId)).filter((k) => k !== null)]);
+  for (const i of everyone) i.face = faces[faceOf(i)];
+  for (const s of week) s.face = faces[showFace(s.showId) ?? ''];
+
   const data: LiveData = {
-    youtube, twitch, upcoming, notes, at: now.toISOString(),
-    week: weekSlots(settings.shows, now, settings.tz, [...youtube, ...twitch], await showThumbs(deps, settings.shows)),
+    youtube, twitch, upcoming, week, notes, at: now.toISOString(),
   };
   await kvSet(db, 'live:cache', data);
   return data;

@@ -16,3 +16,5 @@
 **Asked for:** Wyatt didn't like how "This week's shows" looked. It listed every airing, so a weekday show took five identical rows.
 
 One card per show: a picture (its live stream's, or its channel's newest video), when it's next on, and the seven days with the ones it airs on filled in. Clicking plays it here when it's live and opens its page when it isn't. Scheduled streams use the same card. A seven-column calendar was the other choice; with a few shows it would be mostly empty and doesn't fit a phone.
+
+**Profile pictures** (asked for the same day: it's what Wyatt looks for next to a name) sit beside every name on Live. They come from Twitch and YouTube, are looked up once a week per channel and kept in the `live:faces` row. A channel without one shows its first letter.

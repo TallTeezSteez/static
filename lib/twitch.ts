@@ -71,6 +71,16 @@ export async function liveStreams(deps: Deps): Promise<TwitchStream[]> {
   return out.sort((a, b) => b.viewers - a.viewers);
 }
 
+/** Profile pictures by login. */
+export async function twitchFaces(deps: Deps, logins: string[]): Promise<Record<string, string>> {
+  const ask = await twitchReader(deps);
+  const out: Record<string, string> = {};
+  for (let i = 0; i < logins.length; i += 100) {
+    for (const u of await ask('users', logins.slice(i, i + 100).map((l): [string, string] => ['login', l]))) out[String(u.login).toLowerCase()] = u.profile_image_url || '';
+  }
+  return out;
+}
+
 export type TwitchChannel = { login: string; name: string; picture: string; game: string };
 
 /**
