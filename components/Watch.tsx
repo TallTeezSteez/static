@@ -2,12 +2,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, RefreshCw, Shuffle } from 'lucide-react';
 import { ago, get, post, type Home, type Pick, type TimeBucket } from './api';
-import Feature, { FEATURED } from './Feature';
 import Feed from './Feed';
-import Row from './Row';
 import { CardSkeletons } from './Skeleton';
 import Tabs from './Tabs';
-import { PickCard, type PickActions } from './PickCard';
+import { type PickActions } from './PickCard';
 
 type Props = {
   actions: PickActions;
@@ -20,27 +18,31 @@ const TIMES: { id: TimeBucket | ''; label: string }[] = [
   { id: '', label: 'Any length' }, { id: 'short', label: '~20 min' }, { id: 'hour', label: '~1 hour' }, { id: 'long', label: 'A long one' },
 ];
 
-/** The Watch screen. "For you" is what he's partway through, tonight's picks and a row per shelf; New and each shelf open as their own page. */
+/** The Watch screen. "For you" is a wall of recommendations that keeps going; New and each shelf open as their own. What he's partway through is in the Library. */
 export default function Watch({ actions, version, arrived, onNewSeen, openSettings }: Props) {
   const [home, setHome] = useState<Home | null>(null);
   const [error, setError] = useState('');
   const [time, setTime] = useState<TimeBucket | ''>('');
   const [busy, setBusy] = useState('');
-  const [dry, setDry] = useState(false);
+  const [first, setFirst] = useState<Pick[] | undefined>(); // the start of the wall, which comes with the home screen
   const [view, setViewState] = useState('home'); // 'home', 'new', or a shelf's id
   const [lap, setLap] = useState(0); // goes up to start the endless lists over
   const page = useRef<HTMLDivElement>(null);
-  const shown = useRef<Set<string>>(new Set()); // everything put on screen this visit, so a reroll never repeats
+  const shown = useRef<Set<string>>(new Set()); // everything put on screen this visit, so a shuffle never repeats
+
+  const partway = useRef<string[]>([]);
 
   const remember = (picks: Pick[]) => picks.forEach((p) => shown.current.add(p.id));
 
   const load = useCallback(async () => {
     try {
       const h = await get<Home>('/api/home');
+      partway.current = h.resume.map((p) => p.id);
       remember(h.resume);
       remember(h.tonight);
-      h.shelves.forEach((s) => remember(s.picks));
       setHome(h);
+      setFirst(h.tonight);
+      setTime('');
       setLap((n) => n + 1);
       setError('');
     } catch (e) {
@@ -60,43 +62,20 @@ export default function Watch({ actions, version, arrived, onNewSeen, openSettin
     page.current?.scrollIntoView({ block: 'start' });
   }
 
-  // A thumbs-down, "already watched" or "hide channel" anywhere removes the card everywhere.
-  useEffect(() => {
-    const onGone = (e: Event) => {
-      const { id, channelId } = (e as CustomEvent).detail as { id: string; channelId?: string };
-      const keep = (p: Pick) => p.id !== id && (!channelId || p.channelId !== channelId);
-      setHome((h) => h && { ...h, resume: h.resume.filter(keep), tonight: h.tonight.filter(keep), shelves: h.shelves.map((s) => ({ ...s, picks: s.picks.filter(keep) })) });
-    };
-    window.addEventListener('static:gone', onGone);
-    return () => window.removeEventListener('static:gone', onGone);
-  }, []);
+  /** Forgets what has gone by, apart from what he's partway through. */
+  const forget = () => { shown.current = new Set(partway.current); };
 
-  async function fetchPicks(shelf: string | null, n: number, bucket: TimeBucket | ''): Promise<Pick[]> {
-    const qs = new URLSearchParams({ n: String(n) });
-    if (shelf) qs.set('shelf', shelf);
-    if (bucket) qs.set('time', bucket);
-    const exclude = [...shown.current].slice(-580);
-    if (exclude.length) qs.set('exclude', exclude.join(','));
-    let r = await get<{ picks: Pick[]; exhausted: boolean }>(`/api/picks?${qs}`);
-    if (r.picks.length === 0 && exclude.length) {
-      // Been through everything: start the lap over instead of showing an empty row.
-      shown.current.clear();
-      qs.delete('exclude');
-      r = await get(`/api/picks?${qs}`);
-      if (r.picks.length) actions.toast("That's everything for now. Starting over.");
-    }
-    remember(r.picks);
-    return r.picks;
+  /** A fresh wall, with nothing he has already been shown. */
+  function shuffle() {
+    setFirst(undefined);
+    setLap((n) => n + 1);
+    page.current?.scrollIntoView({ block: 'start' });
   }
 
-  async function reroll(bucket: TimeBucket | '' = time) {
-    setBusy('tonight');
-    try {
-      const picks = await fetchPicks(null, 12, bucket);
-      setDry(picks.length === 0);
-      setHome((h) => h && { ...h, tonight: picks });
-    } catch (e) { actions.toast((e as Error).message); }
-    setBusy('');
+  function setLength(t: TimeBucket | '') {
+    setTime(t);
+    setFirst(undefined);
+    forget(); // a length is a filter, so what he just saw still counts
   }
 
   function gatherMessage(r: any): string {
@@ -124,11 +103,11 @@ export default function Watch({ actions, version, arrived, onNewSeen, openSettin
     setBusy('');
   }
 
-  // R rerolls tonight's picks, unless he's typing, a dialog is open or he's on another shelf.
+  // R shuffles the wall, unless he's typing, a dialog is open or he's on another shelf.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (view === 'home' && (e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && !document.querySelector('.scrim')) reroll();
+      if (view === 'home' && (e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && !document.querySelector('.scrim')) shuffle();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -142,7 +121,7 @@ export default function Watch({ actions, version, arrived, onNewSeen, openSettin
   const lengths = (
     <div className="segmented">
       {TIMES.map((t) => (
-        <button key={t.id} className={time === t.id ? 'on' : ''} onClick={() => { setTime(t.id); if (view === 'home') reroll(t.id); }}>{t.label}</button>
+        <button key={t.id} className={time === t.id ? 'on' : ''} onClick={() => setLength(t.id)}>{t.label}</button>
       ))}
     </div>
   );
@@ -184,40 +163,14 @@ export default function Watch({ actions, version, arrived, onNewSeen, openSettin
           {view === 'home' || (view !== 'new' && !shelf) ? (
             <>
               <div className="pagehead">
-                <h1>Tonight&apos;s picks</h1>
+                <h1>Recommended</h1>
                 <span className="grow" />
                 {lengths}
-                <button className="btn" onClick={() => reroll()} disabled={busy === 'tonight'} title="Reroll (R)">
-                  {busy === 'tonight' ? <span className="spinner" /> : <Shuffle className="icon" />} Reroll
-                </button>
+                <button className="btn" onClick={shuffle} title="Show a different set (R)"><Shuffle className="icon" /> Shuffle</button>
               </div>
-              {home.tonight.length === 0 ? (
-                <div className="muted blank">{dry ? 'Nothing that length right now. Try another length, or get new videos.' : 'Nothing left to pick from. New videos come in every morning, or get some now.'}</div>
-              ) : <Feature picks={home.tonight} actions={actions} />}
-
-              {home.resume.length > 0 && (
-                <Row name="Continue watching">
-                  {home.resume.map((p) => <PickCard key={p.id} pick={p} queue={home.resume} actions={actions} />)}
-                </Row>
-              )}
-
-              {home.tonight.length > FEATURED && (
-                <section>
-                  <div className="rowhead"><h2>More for tonight</h2></div>
-                  <div className="grid">
-                    {home.tonight.slice(FEATURED).map((p) => <PickCard key={p.id} pick={p} queue={home.tonight} actions={actions} />)}
-                  </div>
-                </section>
-              )}
-
-              {home.shelves.map((s) => (
-                <Row key={s.id} name={s.name} onOpen={() => setView(s.id)}>
-                  {s.picks.map((p) => <PickCard key={p.id} pick={p} queue={s.picks} actions={actions} />)}
-                </Row>
-              ))}
-
-              <div className="rowhead"><h2>Keep browsing</h2></div>
-              <Feed key={lap} time="" skip={() => [...shown.current]} onLoaded={remember} actions={actions} emptyText="That's everything for now. New videos come in every morning." />
+              <Feed key={`home ${time} ${lap}`} time={time} first={first} skip={() => [...shown.current]} onLoaded={remember} actions={actions}
+                startOver={() => { forget(); actions.toast("That's everything for now. Starting over."); }}
+                emptyText={time ? 'Nothing that length right now. Try another length, or get new videos.' : 'Nothing left to pick from. New videos come in every morning, or get some now.'} />
             </>
           ) : (
             <>
