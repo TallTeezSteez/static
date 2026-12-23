@@ -598,3 +598,38 @@ button.cell:not(:disabled):hover, .cell.on { border-color: var(--accent); }
 .quizvideo .thumb { max-width: 460px; margin-bottom: var(--sp-2); cursor: default; }
 .quizvideo b { min-height: 2.7em; line-height: 1.35; }
 .setpane .answer { max-width: 60%; text-align: right; }
+
+/* ---------- description and comments, under the video ---------- */
+.nowbar .more .icon { transition: transform var(--dur-2) var(--ease); }
+.nowbar .more[aria-expanded='true'] .icon { transform: rotate(180deg); }
+.below { padding: var(--sp-5) var(--gutter) var(--sp-8); border-bottom: 1px solid var(--line-soft); font-size: var(--fs-md); line-height: 1.5; }
+.below > * { max-width: 800px; }
+.below p { margin: 0; }
+.below .about { display: grid; gap: var(--sp-2); justify-items: start; padding: var(--sp-4); border-radius: var(--r-lg); background: var(--fill-soft); }
+.below > header { display: flex; align-items: baseline; gap: var(--sp-2); margin: var(--sp-6) 0 var(--sp-3); }
+.below > header h2 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-bold); }
+.below > header .btn { align-self: center; }
+.below .words { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+.below .words.short { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.below .words a, .textbtn { color: var(--accent); }
+.textbtn { padding: 0; border: 0; background: none; font: inherit; font-weight: var(--fw-medium); cursor: pointer; }
+.textbtn:hover { text-decoration: underline; }
+.comment { display: grid; grid-template-columns: 36px minmax(0, 1fr); gap: var(--sp-3); padding: var(--sp-3) 0; }
+.comment .face { width: 36px; height: 36px; font-size: var(--fs-sm); }
+.comment .by { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-2); font-size: var(--fs-sm); }
+.comment .creator { padding: 0 7px; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font-size: var(--fs-2xs); font-weight: var(--fw-bold); }
+.comment .under { display: flex; align-items: center; gap: var(--sp-4); margin-top: 2px; font-size: var(--fs-sm); }
+.comment .under .icon { width: 14px; height: 14px; vertical-align: -2px; }
+.replies { margin-top: var(--sp-1); }
+.replies .comment { grid-template-columns: 26px minmax(0, 1fr); padding: var(--sp-2) 0; }
+.replies .face { width: 26px; height: 26px; font-size: var(--fs-xs); }
+.moreof { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding-top: var(--sp-3); }
+.bones { display: grid; gap: var(--sp-3); width: 100%; padding: var(--sp-2) 0; }
+/* The video gives up some height so the first comments show with it. Further down it's in the corner, and the words stay clear of it. */
+@media (min-width: 761px) { .playerwrap.roomy .stage { max-height: 56dvh; } }
+@media (min-width: 1001px) { .below > * { max-width: min(800px, 100% - 420px); } }
+/* On a phone the video stays put on top and the comments scroll under it. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .below { max-height: calc(100dvh - 56.25vw - 172px); box-sizing: border-box; overflow-y: auto; padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (prefers-reduced-motion: reduce) { .nowbar .more .icon { transition: none; } }

@@ -4,6 +4,7 @@ export type { Pick, Settings, Taste, Topic, Show, SportId, Team, TimeBucket } fr
 export type { Home } from '@/lib/picks';
 export type { FoundChannel, LiveSearch } from '@/lib/searchlive';
 export type { SearchPage, SearchSort, SearchWhen } from '@/lib/search';
+export type { Comment, CommentPage, VideoAbout } from '@/lib/comments';
 export type { LibraryPage as Library, ListPage, VideoList } from '@/lib/lists';
 export type { SubAccount, SubChannel, SubChannelPage, SubsPage, SubVideos } from '@/lib/subs';
 export type { LiveData, LiveItem, ShowSlot } from '@/lib/live';

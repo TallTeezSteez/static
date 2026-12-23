@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, ListVideo, Maximize2, MessageSquare, Minimize2, SkipForward, ThumbsUp, X } from 'lucide-react';
+import { ChevronDown, ExternalLink, ListVideo, Maximize2, MessageSquare, Minimize2, SkipForward, ThumbsUp, X } from 'lucide-react';
 import { formatDuration } from '@/lib/duration';
 import { sendEvent, watchUrl, type Pick } from './api';
+import Below from './Below';
 import Chat from './Chat';
 import { PlatformBadge } from './Platform';
 import { SaveButton } from './SaveButton';
@@ -54,6 +55,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
   const [queueOpen, setQueueOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(chatAtStart);
   const [chatLoaded, setChatLoaded] = useState(chatOpen); // stays loaded once opened, so closing it doesn't lose the conversation
+  const [belowOpen, setBelowOpen] = useState(false); // the description and comments; the video gives up some height for them
   const [docked, setDocked] = useState(false); // scrolled past: the video keeps playing small in the corner
   const [held, setHeld] = useState(0); // the space the big player took, kept while docked so the page doesn't jump
   const wrap = useRef<HTMLDivElement>(null);
@@ -69,6 +71,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
   const showQueue = queueOpen && upNext.length > 0;
   const stream = now.kind === 'twitch' ? { platform: 'twitch' as const, id: now.login } : now.kind === 'ytlive' ? { platform: 'youtube' as const, id: now.id } : null;
   const showChat = chatOpen && !!stream;
+  const showBelow = belowOpen && !!pick;
   const cantEmbed = blocked || (pick ? !pick.embeddable : false);
 
   function showChatPanel(open: boolean) {
@@ -79,8 +82,20 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
     }
     try { localStorage.setItem(CHAT_KEY, open ? 'open' : 'closed'); } catch { /* fine */ }
   }
-  const chatKey = useRef(() => {});
-  chatKey.current = () => { if (stream) showChatPanel(!chatOpen); };
+  function showBelowPanel(open: boolean) {
+    setBelowOpen(open);
+    if (!open) return;
+    if (wrap.current?.classList.contains('fill')) toggleFill(); // they're on the page, which the filled screen covers
+    wrap.current?.closest('.main')?.scrollTo({ top: 0 });
+  }
+  /** C is for what people are saying: chat on a live stream, comments on a video. */
+  const talkKey = useRef(() => {});
+  talkKey.current = () => { if (stream) showChatPanel(!chatOpen); else showBelowPanel(!belowOpen); };
+
+  function jumpTo(seconds: number) {
+    player.current?.seekTo?.(seconds, true);
+    player.current?.playVideo?.();
+  }
 
   function next() {
     const cur = latest.current.now;
@@ -168,7 +183,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
     return () => seen.disconnect();
   }, []);
 
-  // Keys: space play/pause, N next, Q queue, C chat, T fill the screen. Ignored while typing.
+  // Keys: space play/pause, N next, Q queue, C chat or comments, T fill the screen. Ignored while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -178,8 +193,8 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
       else if (e.key === 'n' || e.key === 'N') next();
       else if (e.key === 't' || e.key === 'T') toggleFill();
       else if (e.key === 'q' || e.key === 'Q') setQueueOpen((v) => !v);
-      else if (e.key === 'c' || e.key === 'C') chatKey.current();
-      else if (e.key === 'Escape' && !document.querySelector('.menu')) { if (wrap.current?.classList.contains('fill')) toggleFill(); else { setQueueOpen(false); setChatOpen(false); } }
+      else if (e.key === 'c' || e.key === 'C') talkKey.current();
+      else if (e.key === 'Escape' && !document.querySelector('.menu')) { if (wrap.current?.classList.contains('fill')) toggleFill(); else { setQueueOpen(false); setChatOpen(false); setBelowOpen(false); } }
       else if (e.key === 'ArrowRight' && p?.seekTo) p.seekTo((p.getCurrentTime() || 0) + 10, true);
       else if (e.key === 'ArrowLeft' && p?.seekTo) p.seekTo(Math.max(0, (p.getCurrentTime() || 0) - 10), true);
     };
@@ -193,7 +208,8 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
 
   const queue = now.kind === 'video' ? now.queue : [];
   return (
-    <div ref={wrap} className={`playerwrap${fill ? ' fill' : docked ? ' docked' : ''}${showQueue ? ' queued' : ''}${showChat ? ' chatting' : ''}`} style={docked && !fill ? { minHeight: held } : undefined}>
+    <>
+    <div ref={wrap} className={`playerwrap${showBelow && !fill ? ' roomy' : ''}${fill ? ' fill' : docked ? ' docked' : ''}${showQueue ? ' queued' : ''}${showChat ? ' chatting' : ''}`} style={docked && !fill ? { minHeight: held } : undefined}>
       <div className="stage">
         <div className="dockbar">
           <span className="t">{title}</span>
@@ -270,6 +286,11 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
               <MessageSquare className="icon" /> Chat
             </button>
           )}
+          {pick && (
+            <button className={`btn small more${showBelow ? ' soft' : ''}`} onClick={() => showBelowPanel(!belowOpen)} aria-expanded={showBelow} title="Comments and description (C)">
+              <span>Comments<span className="desk"> &amp; description</span></span> <ChevronDown className="icon" />
+            </button>
+          )}
           <button className="iconbtn" onClick={toggleFill} title={fill ? 'Back to normal (T)' : 'Fill the screen (T)'} aria-label={fill ? 'Back to normal' : 'Fill the screen'}>
             {fill ? <Minimize2 className="icon" /> : <Maximize2 className="icon" />}
           </button>
@@ -278,5 +299,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
         </div>
       </div>
     </div>
+    {showBelow && <Below key={pick.id} pick={pick} onTime={cantEmbed ? undefined : jumpTo} />}
+    </>
   );
 }
