@@ -65,6 +65,21 @@ export async function liveStreams(deps: Deps): Promise<TwitchStream[]> {
   return out.sort((a, b) => b.viewers - a.viewers);
 }
 
+/** Profile pictures by login. */
+export async function twitchFaces(deps: Deps, logins: string[]): Promise<Record<string, string>> {
+  const token = await appToken(deps);
+  const { twitchId } = await loadSecrets(deps.db);
+  const out: Record<string, string> = {};
+  for (let i = 0; i < logins.length; i += 100) {
+    const qs = new URLSearchParams(logins.slice(i, i + 100).map((l) => ['login', l]));
+    const res = await deps.fetch(`${HELIX}/users?${qs}`, { headers: { 'client-id': twitchId!, authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(`Twitch answered ${res.status}`);
+    const data: any = await res.json();
+    for (const u of data.data || []) out[String(u.login).toLowerCase()] = u.profile_image_url || '';
+  }
+  return out;
+}
+
 /** Step 1 of pulling in follows: the Twitch page that asks the owner to allow it. */
 export async function followsAuthUrl(deps: Deps, origin: string): Promise<string> {
   const secrets = await loadSecrets(deps.db);

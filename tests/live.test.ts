@@ -107,6 +107,25 @@ describe('live now', () => {
     expect(data.notes).toEqual(['twitch-not-set-up']);
   });
 
+  it('puts profile pictures on streams and shows, asking for each only once', async () => {
+    await saveSecrets(db, { youtubeKey: 'KEY', twitchId: 'id', twitchSecret: 'secret' });
+    await db.query(`insert into twitch_channels (login) values ('shroud')`);
+    await db.query(`insert into kv (key, value) values ('shows:resolved', '["mcafee","wan"]')`);
+    await db.query(`insert into videos (id, channel_id, channel_title, title, thumb) values ('pat00000001', $1, 'The Pat McAfee Show', 'a', 'a.jpg')`, [chanId('P')]);
+    const f = fakeFetch([
+      ['oauth2/token', () => ({ access_token: 'T', expires_in: 36000 })],
+      ['helix/streams', () => ({ data: [{ user_login: 'Shroud', user_name: 'shroud', viewer_count: 1 }] })],
+      ['helix/users', () => ({ data: [{ login: 'shroud', profile_image_url: 'shroud.png' }] })],
+      ['/channels', () => ({ items: [{ id: chanId('P'), snippet: { thumbnails: { default: { url: 'pat.png' } } } }] })],
+      ['', () => ({ items: [] })],
+    ]);
+    const data = await getLive(makeDeps(db, { fetch: f }));
+    expect(data.twitch[0].face).toBe('shroud.png');
+    expect(data.week.find((s) => s.showId === 'mcafee')?.face).toBe('pat.png');
+    await getLive(makeDeps(db, { fetch: f }), { force: true });
+    expect(f.calls.filter((u) => /helix\/users|\/channels/.test(u))).toHaveLength(2);
+  });
+
   it("gives a regular show its days and its channel's newest picture", async () => {
     await db.query(`insert into videos (id, channel_id, channel_title, title, thumb, published_at) values
       ('old00000001', 'c', 'The Pat McAfee Show', 'a', 'old.jpg', '2026-11-01'), ('new00000001', 'c', 'The Pat McAfee Show', 'b', 'new.jpg', '2026-11-14')`);
