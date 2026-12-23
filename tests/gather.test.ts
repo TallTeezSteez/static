@@ -4,6 +4,7 @@ import { parseIsoDuration, formatDuration } from '@/lib/duration';
 import { DEFAULT_TOPICS, classify } from '@/lib/topics';
 import { QuotaError, YouTube } from '@/lib/youtube';
 import { MAX_SEARCHES_PER_DAY, runGather, searchPlan } from '@/lib/gather';
+import { pooled } from '@/lib/pooled';
 import { saveSecrets } from '@/lib/settings';
 import { chanId, closeDb, fakeFetch, makeDeps, NOW, testDb, vidId } from './helpers';
 
@@ -89,6 +90,34 @@ describe('YouTube client', () => {
     expect(await yt.resolveChannel('https://www.youtube.com/@SomeHandle')).toEqual({ id: chanId('Q'), title: 'Q Channel' });
     expect(f.calls[0]).toContain('forHandle=%40SomeHandle');
     expect(await yt.resolveChannel('nothing useful')).toBeNull();
+  });
+});
+
+describe('asking several things at once', () => {
+  const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it('keeps every lane busy, and one slow answer does not hold up the rest', async () => {
+    let going = 0; let most = 0;
+    const order: number[] = [];
+    let letGo = () => {};
+    const slow = new Promise<void>((r) => { letGo = r; });
+    const r = await pooled([0, 1, 2, 3, 4, 5], 2, async (n) => {
+      most = Math.max(most, ++going);
+      if (n === 0) await slow; else await tick(1);
+      going -= 1; order.push(n);
+      if (n === 5) letGo(); // the slow one only finishes after all the others have
+      return n * 10;
+    });
+    expect(most).toBe(2);
+    expect(order).toEqual([1, 2, 3, 4, 5, 0]);
+    expect(r.map((x) => x?.status === 'fulfilled' && x.value)).toEqual([0, 10, 20, 30, 40, 50]);
+  });
+
+  it('starts nothing new after a failure it was told to stop on', async () => {
+    const asked: number[] = [];
+    const r = await pooled([0, 1, 2, 3, 4], 2, async (n) => { asked.push(n); await tick(n === 1 ? 1 : 10); if (n === 1) throw new Error('stop'); return n; }, () => true);
+    expect(asked).toEqual([0, 1]);
+    expect(r.map((x) => x?.status)).toEqual(['fulfilled', 'rejected', undefined, undefined, undefined]);
   });
 });
 
@@ -189,6 +218,20 @@ describe('gathering', () => {
     expect(log.rows).toHaveLength(1);
     expect(log.rows[0]).toMatchObject({ kind: 'uploads', ok: false });
     expect(log.rows[0].detail.error).toBe('YouTube daily limit reached');
+  });
+
+  it('stops searching at the first failure, counts only the searches it tried and keeps what they found', async () => {
+    await saveSecrets(db, { youtubeKey: 'KEY' });
+    let n = 0;
+    const f = fakeFetch([
+      ['/search', () => (++n === 3 ? new Response('{}', { status: 500 }) : { items: [{ id: { videoId: vidId(n) } }] })],
+      ['/videos', (url) => ({ items: idsFrom(url).map((id) => apiVideo(id, { channelId: chanId('S') })) })],
+    ]);
+    const r = await runGather(makeDeps(db, { fetch: f }), { kinds: ['search'] });
+    expect(r.error).toBe('YouTube answered 500');
+    expect(n).toBeLessThan(MAX_SEARCHES_PER_DAY);
+    expect(r.search).toEqual({ queries: n - 1, videos: n - 1 });
+    expect((await db.query(`select value from kv where key = 'search:day'`)).rows[0].value.n).toBe(n);
   });
 
   it('stores videos whose text has an emoji cut in half or a stray null character', async () => {

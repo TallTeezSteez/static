@@ -1,5 +1,6 @@
 import type { Db, Deps, Topic, Video } from './types';
 import { jsonParam, kvGet, kvSet } from './db';
+import { pooled } from './pooled';
 import { loadSecrets, loadSettings } from './settings';
 import { worthKeepingFromSearch } from './quality';
 import { STARTER_CHANNELS } from './starter';
@@ -14,6 +15,10 @@ export const SEARCH_DAILY_CAP = 72; // across every run in one day; YouTube's ow
 const MAX_CHANNELS = 400;
 const ALWAYS_CHECKED = 300; // with more than MAX_CHANNELS, the ones past this take turns
 const CHANNEL_BATCH = 20;
+// how many questions YouTube gets at once
+const CHANNELS_AT_ONCE = 40;
+const DETAILS_AT_ONCE = 6;
+const SEARCHES_AT_ONCE = 8;
 const SEARCH_WINDOW_DAYS = 21;
 
 export type GatherResult = {
@@ -114,6 +119,18 @@ async function unknownIds(db: Db, ids: string[]): Promise<string[]> {
   return ids.filter((id) => !known.has(id));
 }
 
+/** Looks videos up 50 at a time, several lookups at once. If some fail, the ones that answered are still returned, next to the first error. */
+async function fetchDetails(yt: YouTube, ids: string[]): Promise<{ videos: Video[]; failed?: unknown }> {
+  const batches = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50));
+  const videos: Video[] = [];
+  let failed: unknown;
+  for (const r of await pooled(batches, DETAILS_AT_ONCE, (b) => yt.videoDetails(b), () => true)) {
+    if (r?.status === 'fulfilled') videos.push(...r.value);
+    else if (r) failed = failed ?? r.reason;
+  }
+  return { videos, failed };
+}
+
 /**
  * Looks up starter channels that haven't been looked up yet and adds them, filed under their shelf.
  * Each handle is asked about once, ever. A channel the owner already has keeps everything about it
@@ -167,34 +184,21 @@ async function gatherUploads(deps: Deps, yt: YouTube, topics: Topic[], hiddenTop
     [hiddenTopics], // a starter channel nobody asked for isn't worth checking while its shelf is off
   );
   const ids: string[] = [];
-  let done = 0;
-  for (let i = 0; i < chans.rows.length && !error; i += CHANNEL_BATCH) {
-    const batch = chans.rows.slice(i, i + CHANNEL_BATCH);
-    const results = await Promise.allSettled(batch.map((c) => yt.channelUploads(c.id)));
-    const ok: string[] = [];
-    results.forEach((r, j) => {
-      if (r.status === 'fulfilled') { ids.push(...r.value); ok.push(batch[j].id); }
-      else if (r.reason instanceof QuotaError) error = r.reason.message;
-      // any other failure is one channel's problem: skip it this round
-    });
-    done += ok.length;
-    if (ok.length) await db.query('update channels set uploads_checked_at = $2 where id = any($1)', [ok, deps.now()]);
-  }
-  let saved = 0;
-  try {
-    const fresh = await unknownIds(db, [...new Set(ids)]);
-    for (let i = 0; i < fresh.length; i += 50) {
-      const videos = await yt.videoDetails(fresh.slice(i, i + 50));
-      await upsertVideos(db, videos, topics, 'uploads');
-      saved += videos.length;
-    }
-  } catch (e) {
-    if (!(e instanceof QuotaError)) throw e;
-    error = e.message;
-  }
+  const ok: string[] = [];
+  const answers = error ? [] : await pooled(chans.rows, CHANNELS_AT_ONCE, (c) => yt.channelUploads(c.id), (e) => e instanceof QuotaError);
+  answers.forEach((r, i) => {
+    if (r?.status === 'fulfilled') { ids.push(...r.value); ok.push(chans.rows[i].id); }
+    else if (r?.reason instanceof QuotaError) error = r.reason.message;
+    // any other failure is one channel's problem: skip it this round
+  });
+  if (ok.length) await db.query('update channels set uploads_checked_at = $2 where id = any($1)', [ok, deps.now()]);
+  const { videos, failed } = await fetchDetails(yt, await unknownIds(db, [...new Set(ids)]));
+  await upsertVideos(db, videos, topics, 'uploads');
+  if (failed instanceof QuotaError) error = failed.message;
+  else if (failed) throw failed;
   await db.query(`update channels c set live_prone = true where not live_prone and exists
                   (select 1 from videos v where v.channel_id = c.id and v.live_state <> 'none' and v.source <> 'lookup')`);
-  return { channels: done, videos: saved, error };
+  return { channels: ok.length, videos: videos.length, error };
 }
 
 type Search = { topic: Topic; q: string };
@@ -259,40 +263,37 @@ async function gatherSearch(deps: Deps, yt: YouTube, topics: Topic[], wanted: Se
   let outOfQuota = false;
 
   // Whatever goes wrong part-way, the searches that already answered are kept and saved below.
-  for (let i = 0; i < plan.length && !error; i += 4) { // four at a time keeps the whole run well inside a minute
-    const chunk = plan.slice(i, i + 4);
-    attempted += chunk.length;
-    const results = await Promise.allSettled(chunk.map(({ topic, q }) =>
-      yt.search(q, { publishedAfter: after, duration: topic.minMinutes >= 20 ? 'long' : 'medium' })));
-    results.forEach((r, j) => {
-      if (r.status === 'rejected') {
-        outOfQuota = outOfQuota || r.reason instanceof QuotaError;
-        error = error || (r.reason instanceof Error ? r.reason.message : String(r.reason));
-        return;
-      }
-      queries += 1;
-      for (const id of r.value) if (!found.has(id)) found.set(id, chunk[j].topic.id);
-    });
-  }
+  const answers = await pooled(plan, SEARCHES_AT_ONCE, ({ topic, q }) =>
+    yt.search(q, { publishedAfter: after, duration: topic.minMinutes >= 20 ? 'long' : 'medium' }), () => true);
+  answers.forEach((r, i) => {
+    if (!r) return; // never asked, because an earlier one failed
+    attempted += 1;
+    if (r.status === 'rejected') {
+      outOfQuota = outOfQuota || r.reason instanceof QuotaError;
+      error = error || (r.reason instanceof Error ? r.reason.message : String(r.reason));
+      return;
+    }
+    queries += 1;
+    for (const id of r.value) if (!found.has(id)) found.set(id, plan[i].topic.id);
+  });
   // Count the tries, not the successes: a failed search still came out of the day's allowance.
   await addSearches(db, now, attempted, outOfQuota ? SEARCH_DAILY_CAP : 0);
 
   try {
     const fresh = await unknownIds(db, [...found.keys()]);
-    for (let i = 0; i < fresh.length; i += 50) {
-      const videos = (await yt.videoDetails(fresh.slice(i, i + 50))).filter((v) => worthKeepingFromSearch(v, blockWords));
-      if (videos.length === 0) continue;
-      await upsertVideos(db, videos, topics, 'search', found);
-      saved += videos.length;
-      const chans = [...new Map(videos.map((v) => [v.channelId, v.channelTitle])).entries()].filter(([id]) => id);
-      if (chans.length) {
-        await db.query(
-          `insert into channels (id, title, source) select x.id, x.title, 'search'
-           from jsonb_to_recordset($1::jsonb) as x(id text, title text) on conflict (id) do nothing`,
-          [jsonParam(chans.map(([id, title]) => ({ id, title })))],
-        );
-      }
+    const details = await fetchDetails(yt, fresh);
+    const videos = details.videos.filter((v) => worthKeepingFromSearch(v, blockWords));
+    await upsertVideos(db, videos, topics, 'search', found);
+    saved = videos.length;
+    const chans = [...new Map(videos.map((v) => [v.channelId, v.channelTitle])).entries()].filter(([id]) => id);
+    if (chans.length) {
+      await db.query(
+        `insert into channels (id, title, source) select x.id, x.title, 'search'
+         from jsonb_to_recordset($1::jsonb) as x(id text, title text) on conflict (id) do nothing`,
+        [jsonParam(chans.map(([id, title]) => ({ id, title })))],
+      );
     }
+    if (details.failed) throw details.failed;
     // a search hit on a video already in the catalog still gets the search's topic
     const knownHits = [...found.entries()].filter(([id]) => !fresh.includes(id));
     if (knownHits.length) {
