@@ -28,3 +28,4 @@ After using it, the owner asked for the opposite of one big pick: "I just want t
 - Continue watching lives only in the Library.
 - Reroll became Shuffle: a whole new wall with nothing already shown. When everything has gone by, it starts over.
 - The wall no longer stops when each channel reaches its limit for one page.
+- A slider beside the lengths sets how many videos fit on a row (as few as 2, or 1 on a phone; at least 150 pixels each). It is kept per device, and every wall of videos follows it.
