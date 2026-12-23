@@ -11,6 +11,7 @@ A picker, live guide, scoreboard and daily paper. One page to open instead of Yo
 - **Paper:** a daily front page from RSS feeds, with videos mixed in and the weather.
 - **Reader:** every article from every feed, by feed, with unread counts, saved stories, and a box to add a feed from a site or feed link.
 - **Games:** what's coming out on PC, Xbox and PlayStation (list or calendar, from IGDB on the Twitch keys) and gaming news by platform.
+- **Taste quiz:** Settings > Taste quiz asks what you love and never want, how you like to watch, then shows real videos to say yes or no to. The picks and the daily searches follow the answers. Each person has their own.
 - **Customize and People:** switch pages, shelves and paper sections on or off. The owner can send a one-time invite link that gives someone their own Static, with separate picks, history and settings.
 
 ## How it's put together

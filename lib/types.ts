@@ -79,6 +79,14 @@ export type SportId = 'football' | 'baseball' | 'nhl' | 'soccer' | 'basketball';
 /** A favorite team, by ESPN's league and team number. `short` is "Eagles" or "Man United". */
 export type Team = { league: string; id: string; name: string; short: string; logo: string };
 
+/** The answers from the taste quiz. The topics someone never wants are in hiddenTopics, and known-or-new channels is mixNew. */
+export type Taste = {
+  love: string[]; // shelf ids to show more of
+  length: 'any' | 'short' | 'medium' | 'long';
+  age: 'any' | 'fresh' | 'older'; // how much being new counts
+  at: string; // when it was taken, '' for never
+};
+
 export type Settings = {
   mixNew: number;
   theme: string;
@@ -95,6 +103,7 @@ export type Settings = {
   hiddenTabs: string[]; // tab ids switched off in Customize
   hiddenTopics: string[]; // shelf ids switched off: no row, no picks, no searches
   hiddenSections: string[]; // paper and games news sections switched off
+  taste: Taste;
   setupDone: boolean; // false until a newly invited person has been through Customize once
   watchWords: string[]; // a paper story with one of these words in its title goes in Following at the top
 };
