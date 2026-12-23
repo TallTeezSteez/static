@@ -1,8 +1,10 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, ListVideo, Maximize2, Minimize2, SkipForward, ThumbsUp, X } from 'lucide-react';
+import { ExternalLink, ListVideo, Maximize2, MessageSquare, Minimize2, SkipForward, ThumbsUp, X } from 'lucide-react';
 import { formatDuration } from '@/lib/duration';
 import { sendEvent, watchUrl, type Pick } from './api';
+import Chat from './Chat';
+import { PlatformBadge } from './Platform';
 import { SaveButton } from './SaveButton';
 
 export type NowPlaying =
@@ -38,11 +40,20 @@ function loadYouTubeApi(): Promise<void> {
   return apiReady;
 }
 
+const CHAT_KEY = 'static-chat'; // remembered per device: 'open' or 'closed'
+const ROOMY = '(min-width: 1001px)'; // wide enough for chat to sit beside the video
+/** On a phone chat takes the rest of the screen, so there it only opens when he asks for it. */
+function chatAtStart(): boolean {
+  try { return localStorage.getItem(CHAT_KEY) === 'open' && window.matchMedia(ROOMY).matches; } catch { return false; }
+}
+
 const CANT_EMBED = [100, 101, 150]; // removed, or the owner doesn't allow playing outside YouTube
 
 export default function Player({ now, autoplay, onPlay, onClose, onWatched, toast }: Props) {
   const [fill, setFill] = useState(false); // the video and its bar cover the whole screen
   const [queueOpen, setQueueOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(chatAtStart);
+  const [chatLoaded, setChatLoaded] = useState(chatOpen); // stays loaded once opened, so closing it doesn't lose the conversation
   const [docked, setDocked] = useState(false); // scrolled past: the video keeps playing small in the corner
   const [held, setHeld] = useState(0); // the space the big player took, kept while docked so the page doesn't jump
   const wrap = useRef<HTMLDivElement>(null);
@@ -56,7 +67,20 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
   const pick = now.kind === 'video' ? now.pick : null;
   const upNext = now.kind === 'video' ? now.queue.slice(now.queue.findIndex((p) => p.id === now.pick.id) + 1) : [];
   const showQueue = queueOpen && upNext.length > 0;
+  const stream = now.kind === 'twitch' ? { platform: 'twitch' as const, id: now.login } : now.kind === 'ytlive' ? { platform: 'youtube' as const, id: now.id } : null;
+  const showChat = chatOpen && !!stream;
   const cantEmbed = blocked || (pick ? !pick.embeddable : false);
+
+  function showChatPanel(open: boolean) {
+    setChatOpen(open);
+    if (open) {
+      setChatLoaded(true);
+      wrap.current?.closest('.main')?.scrollTo({ top: 0 });
+    }
+    try { localStorage.setItem(CHAT_KEY, open ? 'open' : 'closed'); } catch { /* fine */ }
+  }
+  const chatKey = useRef(() => {});
+  chatKey.current = () => { if (stream) showChatPanel(!chatOpen); };
 
   function next() {
     const cur = latest.current.now;
@@ -144,7 +168,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
     return () => seen.disconnect();
   }, []);
 
-  // Keys: space play/pause, N next, Q queue, T fill the screen. Ignored while typing.
+  // Keys: space play/pause, N next, Q queue, C chat, T fill the screen. Ignored while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -154,7 +178,8 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
       else if (e.key === 'n' || e.key === 'N') next();
       else if (e.key === 't' || e.key === 'T') toggleFill();
       else if (e.key === 'q' || e.key === 'Q') setQueueOpen((v) => !v);
-      else if (e.key === 'Escape' && !document.querySelector('.menu')) { if (wrap.current?.classList.contains('fill')) toggleFill(); else setQueueOpen(false); }
+      else if (e.key === 'c' || e.key === 'C') chatKey.current();
+      else if (e.key === 'Escape' && !document.querySelector('.menu')) { if (wrap.current?.classList.contains('fill')) toggleFill(); else { setQueueOpen(false); setChatOpen(false); } }
       else if (e.key === 'ArrowRight' && p?.seekTo) p.seekTo((p.getCurrentTime() || 0) + 10, true);
       else if (e.key === 'ArrowLeft' && p?.seekTo) p.seekTo(Math.max(0, (p.getCurrentTime() || 0) - 10), true);
     };
@@ -168,7 +193,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
 
   const queue = now.kind === 'video' ? now.queue : [];
   return (
-    <div ref={wrap} className={`playerwrap${fill ? ' fill' : docked ? ' docked' : ''}${showQueue ? ' queued' : ''}`} style={docked && !fill ? { minHeight: held } : undefined}>
+    <div ref={wrap} className={`playerwrap${fill ? ' fill' : docked ? ' docked' : ''}${showQueue ? ' queued' : ''}${showChat ? ' chatting' : ''}`} style={docked && !fill ? { minHeight: held } : undefined}>
       <div className="stage">
         <div className="dockbar">
           <span className="t">{title}</span>
@@ -197,6 +222,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
             <div ref={holder} className="holder" />
           )}
         </div>
+        {stream && chatLoaded && <Chat platform={stream.platform} id={stream.id} channel={channel} open={showChat} onClose={() => showChatPanel(false)} />}
         {upNext.length > 0 && (
           <>
             <div className="queueveil" onClick={() => setQueueOpen(false)} />
@@ -224,7 +250,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
       <div className="nowbar">
         <div className="what">
           <h2 title={title}>{title}</h2>
-          <div className="sub">{channel}{pick?.reason ? ` · ${pick.reason}` : ''}</div>
+          <div className="sub">{stream && <PlatformBadge platform={stream.platform} />}{channel}{pick?.reason ? ` · ${pick.reason}` : ''}</div>
         </div>
         <div className="cluster">
           {pick && (
@@ -237,6 +263,11 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
           {upNext.length > 0 && (
             <button className={`btn small${showQueue ? ' soft' : ''}`} onClick={() => setQueueOpen(!queueOpen)} aria-expanded={showQueue} title="Queue (Q)">
               <ListVideo className="icon" /> Queue
+            </button>
+          )}
+          {stream && (
+            <button className={`btn small${showChat ? ' soft' : ''}`} onClick={() => showChatPanel(!chatOpen)} aria-expanded={showChat} title="Chat (C)">
+              <MessageSquare className="icon" /> Chat
             </button>
           )}
           <button className="iconbtn" onClick={toggleFill} title={fill ? 'Back to normal (T)' : 'Fill the screen (T)'} aria-label={fill ? 'Back to normal' : 'Fill the screen'}>
