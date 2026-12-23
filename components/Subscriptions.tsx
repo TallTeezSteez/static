@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ExternalLink, Plus, RefreshCw } from 'lucide-react';
 import { ago, api, get, post, type Pick, type SubAccount, type SubChannel, type SubChannelPage, type SubsPage, type SubVideos } from './api';
+import CardSize from './CardSize';
 import { AddChannel } from './Customize';
 import { PickCard, type PickActions } from './PickCard';
 import { CardSkeletons } from './Skeleton';
@@ -131,10 +132,12 @@ function Videos({ actions, lastCheck }: { actions: PickActions; lastCheck: strin
     busy.current = false;
   }, [next, setPicks]);
 
+  // The first page can't wait for the bottom to come near: on a phone the gray stand-ins push it far down.
+  useEffect(() => { if (next === '') more(); }, [more, next]);
   // `more` changes with every page, so the bottom is looked at again after each one
   useEffect(() => {
     const el = end.current;
-    if (!el || next === null) return;
+    if (!el || !next) return;
     const near = new IntersectionObserver(([e]) => { if (e.isIntersecting) more(); }, { root: el.closest('.main'), rootMargin: '900px 0px' });
     near.observe(el);
     return () => near.disconnect();
@@ -151,6 +154,8 @@ function Videos({ actions, lastCheck }: { actions: PickActions; lastCheck: strin
       <div className="pagehead">
         <h1>Subscriptions</h1>
         <span className="sub">Newest first{lastCheck ? `, last checked ${ago(lastCheck)}` : ''}</span>
+        <span className="grow" />
+        <CardSize />
       </div>
       {days.map((d, i) => (
         <section key={d.name}>
@@ -237,6 +242,7 @@ function Channel({ id, actions, onBack }: { id: string; actions: PickActions; on
         <h1>{page.title}</h1>
         <span className="grow" />
         <div className="cluster">
+          <CardSize />
           <a className="btn" href={channelUrl(id)} target="_blank" rel="noopener noreferrer"><ExternalLink className="icon" /> Open on YouTube</a>
           <button className={`btn${page.subscribed ? '' : ' primary'}`} onClick={toggle}>{page.subscribed ? 'Unsubscribe' : 'Subscribe'}</button>
         </div>

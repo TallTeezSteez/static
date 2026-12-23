@@ -221,6 +221,20 @@ body { margin: 0; background: var(--ground); color: var(--ink); font-family: var
 /* ---------- watch ---------- */
 /* The wall: smaller cards than a row's, so a lot fits on one screen. */
 @media (min-width: 761px) { .grid.wall { grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: var(--sp-6) var(--sp-4); } }
+/* Once he moves the size slider: that many to a row, as long as each stays readable. */
+:root[data-wall] .grid.wall { grid-template-columns: repeat(auto-fill, minmax(max(150px, (100% - (var(--per-row) - 1) * var(--sp-4)) / var(--per-row) - 0.1px), 1fr)); column-gap: var(--sp-4); }
+.cardsize { display: inline-flex; align-items: center; gap: var(--sp-2); color: var(--muted); }
+.cardsize input { width: 120px; }
+@media (max-width: 760px) {
+  .cardsize input { width: 60px; }
+  .cardsize .icon:first-child, .shuffle span { display: none; }
+  .shuffle { padding-inline: 13px; }
+  /* Two to a row leaves no room beside the title, so Save and More go under it. */
+  :root[data-wall='small'] .grid.wall .words { grid-template-columns: auto 1fr; }
+  :root[data-wall='small'] .grid.wall .txt { grid-column: 1 / -1; }
+  :root[data-wall='small'] .grid.wall .touchsave { margin-left: -8px; }
+  :root[data-wall='small'] .grid.wall .more { justify-self: start; margin: 0; }
+}
 @media (max-width: 900px) { .pagehead > .segmented { order: 3; width: 100%; } }
 @media (max-width: 760px) { .pagehead .segmented { order: 3; width: 100%; } }
 .shelfname { display: inline-flex; align-items: center; gap: 2px; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
@@ -271,6 +285,7 @@ body { margin: 0; background: var(--ground); color: var(--ink); font-family: var
 .savemenu .newlist .btn { width: auto; flex: none; }
 
 /* ---------- subscriptions ---------- */
+.subs .notice { margin: var(--sp-3) 0; }
 .subs .rowhead.first { margin-top: 0; }
 .subs .pagehead .chanpic { width: 44px; height: 44px; }
 .chanpic { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--r-pill); overflow: hidden; background: var(--accent-soft); color: var(--accent); font-size: var(--fs-lg); font-weight: var(--fw-bold); }
