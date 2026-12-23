@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, RefreshCw, Shuffle } from 'lucide-react';
 import { ago, get, post, type Home, type Pick, type TimeBucket } from './api';
+import CardSize from './CardSize';
 import Feed from './Feed';
 import { CardSkeletons } from './Skeleton';
 import Tabs from './Tabs';
@@ -165,8 +166,9 @@ export default function Watch({ actions, version, arrived, onNewSeen, openSettin
               <div className="pagehead">
                 <h1>Recommended</h1>
                 <span className="grow" />
+                <CardSize />
                 {lengths}
-                <button className="btn" onClick={shuffle} title="Show a different set (R)"><Shuffle className="icon" /> Shuffle</button>
+                <button className="btn shuffle" onClick={shuffle} title="Show a different set (R)" aria-label="Shuffle"><Shuffle className="icon" /> <span>Shuffle</span></button>
               </div>
               <Feed key={`home ${time} ${lap}`} time={time} first={first} skip={() => [...shown.current]} onLoaded={remember} actions={actions}
                 startOver={() => { forget(); actions.toast("That's everything for now. Starting over."); }}
@@ -178,6 +180,7 @@ export default function Watch({ actions, version, arrived, onNewSeen, openSettin
                 <h1>{shelf ? shelf.name : 'New'}</h1>
                 {!shelf && <span className="sub">Newest first{home.lastGather ? `, last checked ${ago(home.lastGather)}` : ''}</span>}
                 <span className="grow" />
+                <CardSize />
                 {lengths}
               </div>
               <Feed key={`${view} ${time} ${lap}`} shelf={shelf?.id} sort={shelf ? undefined : 'new'} time={time} actions={actions}
