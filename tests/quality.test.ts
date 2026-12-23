@@ -196,12 +196,12 @@ describe('more on screen, less junk', () => {
     for (const l of 'ABC') expect(two.filter((s) => s.channelId === chanId(l))).toHaveLength(2);
   });
 
-  it('fills the Watch screen: 12 for tonight and up to 20 on a shelf', async () => {
+  it('fills the Watch screen: 40 to start, and more as he scrolls', async () => {
     const videos = Array.from({ length: 120 }, (_, i) => video({ id: vidId(i), channelId: chanId(LETTERS[i % 26]), channelTitle: `Chan ${LETTERS[i % 26]}`, title: `True crime case file ${i}` }));
     await upsertVideos(db, videos, DEFAULT_TOPICS, 'uploads');
     const home = (await call(deps, 'GET', '/api/home', undefined, cookie)).body;
-    expect(home.tonight).toHaveLength(12);
-    expect(home.shelves.find((s: any) => s.id === 'truecrime').picks).toHaveLength(20);
+    expect(home.tonight).toHaveLength(40);
+    expect(home.shelves.map((s: any) => s.id)).toContain('truecrime');
     const browse = (await call(deps, 'GET', '/api/picks?n=48', undefined, cookie)).body;
     expect(browse.picks).toHaveLength(48);
   });

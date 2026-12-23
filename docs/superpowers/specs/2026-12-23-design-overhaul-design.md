@@ -19,3 +19,12 @@ Asked for by the owner, Dec 23, 2026 ("full design and UI overhaul... look reall
 - **Video cards:** buttons show on hover, and the three-dot menu holds every action by name. On touch, Save and the menu sit beside the title.
 - **Sports, Paper, Reader, Games:** same tabs and headings. Paper's sections jump to their place, games show as posters, and feed problems are a footnote instead of a warning at the top.
 - **Colors:** only role variables from `theme/`, so all 19 themes follow.
+
+## Changed the same day
+
+After using it, the owner asked for the opposite of one big pick: "I just want to see a lot of entertainment that could catch my eye", without pressing refresh, and without Continue watching taking up the top.
+
+- For you is now an endless wall of recommendations with smaller cards (15 on a laptop screen). The big pick, its glow and the shelf rows are gone; each shelf is still a tab.
+- Continue watching lives only in the Library.
+- Reroll became Shuffle: a whole new wall with nothing already shown. When everything has gone by, it starts over.
+- The wall no longer stops when each channel reaches its limit for one page.

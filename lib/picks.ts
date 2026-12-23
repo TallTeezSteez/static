@@ -90,7 +90,7 @@ export function selectPicks(all: Candidate[], q: PickQuery, settings: Settings, 
 
   let chosen = pickSet(pool.filter((c) => c.shown < SHOWN_LIMIT).map((c) => scoreVideo(c, now)), opts);
   if (chosen.length < n) chosen = pickSet(pool.map((c) => scoreVideo(c, now)), opts); // dry: bring back the passed-over ones
-  return { picks: chosen.map(toPick), exhausted: chosen.length < n };
+  return { picks: chosen.map(toPick), exhausted: chosen.length === pool.length }; // short of n only because of the per-channel limit: there is still more to scroll to
 }
 
 async function markShown(db: Db, ids: string[], now: Date): Promise<void> {
@@ -123,35 +123,26 @@ async function loadResume(db: Db, now: Date): Promise<Pick[]> {
 export type Home = {
   resume: Pick[];
   tonight: Pick[];
-  shelves: { id: string; name: string; picks: Pick[] }[];
+  shelves: { id: string; name: string }[]; // each opens as its own page
   counts: { catalog: number; channels: number; seen: number };
   lastGather: string | null;
   hasKey: boolean;
 };
 
-export const TONIGHT_COUNT = 12;
-export const SHELF_COUNT = 20;
+export const TONIGHT_COUNT = 40; // the first screens of the wall; the rest loads as he scrolls
 const RESUME_COUNT = 12;
 
-/** The whole Watch screen in one go: what he's partway through, tonight's dozen, then a row of up to 20 per shelf that has anything in it. */
+/** What the Watch screen opens with: the start of the wall of recommendations, and the shelves that have anything in them. */
 export async function getHome(deps: Deps, hasKey: boolean): Promise<Home> {
   const { db } = deps;
   const settings = await loadSettings(db);
   const all = await loadCandidates(db, settings.blockWords, settings.hiddenTopics);
   const now = deps.now();
   const resume = await loadResume(db, now);
-  const onScreen = new Set(resume.map((p) => p.id));
-  const tonight = selectPicks(all, { n: TONIGHT_COUNT, exclude: [...onScreen] }, settings, now, deps.rng).picks;
+  const tonight = selectPicks(all, { n: TONIGHT_COUNT, exclude: resume.map((p) => p.id) }, settings, now, deps.rng).picks;
   await markShown(db, tonight.map((p) => p.id), now);
-  for (const p of tonight) onScreen.add(p.id);
-  const shelves: Home['shelves'] = [];
-  const defs = [...settings.topics.filter((t) => !settings.hiddenTopics.includes(t.id)).map((t) => ({ id: t.id, name: t.name })), { id: 'regulars', name: 'Your regulars' }];
-  for (const def of defs) {
-    const picks = selectPicks(all, { shelf: def.id, n: SHELF_COUNT, exclude: [...onScreen] }, settings, now, deps.rng).picks;
-    if (picks.length === 0) continue;
-    for (const p of picks) onScreen.add(p.id);
-    shelves.push({ ...def, picks });
-  }
+  const shelves = [...settings.topics.filter((t) => !settings.hiddenTopics.includes(t.id)).map((t) => ({ id: t.id, name: t.name })), { id: 'regulars', name: 'Your regulars' }]
+    .filter((s) => all.some((c) => fitsShelf(c, s.id, settings)));
   const counts = await db.query<any>(
     `select (select count(*) from videos where source <> 'lookup') as catalog, (select count(*) from channels where not hidden) as channels,
             (select count(*) from seen) as seen`);

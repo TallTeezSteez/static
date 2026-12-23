@@ -187,21 +187,31 @@ describe('picks from the catalog', () => {
     await ev({ type: 'hide_channel', videoId: vidId(2) }, 5);
     const home = (await call(deps, 'GET', '/api/home', undefined, cookie)).body;
     expect(home.resume.map((p: any) => p.id)).toEqual([vidId(3), vidId(0)]);
-    const rest = [...home.tonight, ...home.shelves.flatMap((s: any) => s.picks)].map((p: any) => p.id);
+    const rest = home.tonight.map((p: any) => p.id);
     expect(rest).not.toContain(vidId(3));
     expect(rest).not.toContain(vidId(0));
   });
 
-  it('builds the home screen: a dozen for tonight, shelves with no repeats of tonight', async () => {
+  it('keeps the wall going past the per-channel limit until every video has been shown', async () => {
+    await seed(spread(100, (i) => ({ channelId: chanId('ABCD'[i % 4]) })), 'ABCD');
+    const seen: string[] = [];
+    for (let page = 0; page < 20; page++) {
+      const r = (await call(deps, 'GET', `/api/picks?n=40&exclude=${seen.join(',')}`, undefined, cookie)).body;
+      seen.push(...r.picks.map((p: any) => p.id));
+      if (r.exhausted) break;
+    }
+    expect(seen).toHaveLength(100);
+    expect(new Set(seen).size).toBe(100);
+  });
+
+  it('builds the home screen: the start of the wall, and the shelves that have something in them', async () => {
     await seed(spread(160, (i) => ({ title: i % 2 ? `True crime case ${i}` : `AI agents build ${i}` })), 'ABCDEFGH');
     const home = (await call(deps, 'GET', '/api/home', undefined, cookie)).body;
-    expect(home.tonight).toHaveLength(12);
+    expect(home.tonight).toHaveLength(40);
+    expect(new Set(home.tonight.map((p: any) => p.id)).size).toBe(40);
     expect(home.counts).toEqual({ catalog: 160, channels: 8, seen: 0 });
-    const tonightIds = home.tonight.map((p: any) => p.id);
-    const shelfIds = home.shelves.flatMap((s: any) => s.picks.map((p: any) => p.id));
-    expect(shelfIds.filter((id: string) => tonightIds.includes(id))).toEqual([]);
-    expect(new Set(shelfIds).size).toBe(shelfIds.length);
     expect(home.shelves.map((s: any) => s.id)).toEqual(expect.arrayContaining(['truecrime', 'ai', 'regulars']));
+    expect(home.shelves.map((s: any) => s.id)).not.toContain('football');
     expect(home.hasKey).toBe(false);
   });
 });
