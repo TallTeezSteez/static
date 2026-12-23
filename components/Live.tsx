@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Play, RefreshCw } from 'lucide-react';
+import { Pencil, Play, RefreshCw } from 'lucide-react';
 import { ago, compact, get, type LiveData, type LiveItem, type ShowSlot } from './api';
 import { PLATFORM, PlatformBadge, PlatformLogo, type PlatformName } from './Platform';
 import type { NowPlaying } from './Player';
@@ -40,6 +40,32 @@ function LiveCard({ item, onPlay }: { item: LiveItem; onPlay: () => void }) {
   );
 }
 
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+type ComingProps = { platform: PlatformName; thumb?: string; name: string; when: string; live?: boolean; title?: string; days?: number[]; url: string; onPlay?: () => void };
+
+/** Something that isn't on yet, or a regular show. Plays here when it's live, otherwise opens its page. */
+function ComingCard({ platform, thumb, name, when, live, title, days, url, onPlay }: ComingProps) {
+  const inner = (
+    <>
+      <span className={`shot ${platform}`}>{thumb ? <img src={thumb} alt="" loading="lazy" /> : <PlatformLogo platform={platform} />}</span>
+      <span className="about">
+        <b className="who">{name}</b>
+        <span className={`when${live ? ' now' : ''}`}>{live && <span className="livedot" />}{when}</span>
+        {title && <span className="what">{title}</span>}
+        {days && (
+          <span className="days" role="img" aria-label={`On ${days.map((d) => DAYS[d]).join(', ')}`}>
+            {DAYS.map((d, i) => <span key={d} className={days.includes(i) ? 'on' : ''}>{d[0]}</span>)}
+          </span>
+        )}
+      </span>
+      <span className={`go ${platform}`}>{onPlay ? <Play className="icon" /> : <PlatformLogo platform={platform} />}</span>
+    </>
+  );
+  if (onPlay) return <button className="soon" onClick={onPlay} aria-label={`Watch ${name}, live now`}>{inner}</button>;
+  return url ? <a className="soon" href={url} target="_blank" rel="noopener noreferrer" title={`Open on ${PLATFORM[platform]}`}>{inner}</a> : <div className="soon">{inner}</div>;
+}
+
 /** Who's live right now on YouTube and Twitch, what's scheduled, and the week of regular shows. */
 export default function Live({ playLive, openSettings, tz }: Props) {
   const [data, setData] = useState<LiveData | null>(null);
@@ -75,9 +101,14 @@ export default function Live({ playLive, openSettings, tz }: Props) {
   };
   const upcoming = data.upcoming.filter((u) => shown.includes(u.platform));
   const week = data.week.filter((s) => shown.includes(s.platform));
+  const shows = [...new Map([...week].reverse().map((s) => [s.showId, s])).values()].reverse(); // one card a show, at its next time
   const streamFor = (s: ShowSlot) => (s.live && s.streamId ? data[s.platform].find((i) => i.id === s.streamId) : undefined);
   const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: tz });
-  const dayOf = (iso: string) => new Date(iso).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', timeZone: tz });
+  const dayOf = (iso: string) => {
+    const day = (at: Date) => at.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric', timeZone: tz });
+    const d = day(new Date(iso));
+    return d === day(new Date()) ? 'Today' : d === day(new Date(Date.now() + 86400_000)) ? 'Tomorrow' : d;
+  };
 
   return (
     <div className="page">
@@ -113,43 +144,35 @@ export default function Live({ playLive, openSettings, tz }: Props) {
         )
       ))}
 
-      <div className="coming">
-        {upcoming.length > 0 && (
-          <section>
-            <div className="rowhead"><h2>Scheduled streams</h2></div>
-            <div className="week">
-              {upcoming.map((u) => (
-                <div className="slot" key={u.id}>
-                  <span className="day">{u.startsAt ? dayOf(u.startsAt) : ''}</span>
-                  <span className="time">{u.startsAt ? clock(u.startsAt) : ''}</span>
-                  <span className="show"><span className={u.platform}><PlatformLogo platform={u.platform} /></span><span><b>{u.channel}</b> <span className="muted">{u.title}</span></span></span>
-                  <a className="btn small" href={u.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="icon" /> Open</a>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+      {upcoming.length > 0 && (
         <section>
-          <div className="rowhead"><h2>This week&apos;s shows</h2></div>
-          {week.length === 0 ? <div className="muted">{data.week.length ? `None on ${PLATFORM[filter as PlatformName]}.` : 'No regular shows saved. Add some in Settings.'}</div> : (
-            <div className="week">
-              {week.map((s) => {
-                const stream = streamFor(s);
-                return (
-                  <div className={`slot${s.live ? ' on' : ''}`} key={s.showId + s.date}>
-                    <span className="day">{s.dayLabel}</span>
-                    <span className="time">{s.approx ? '~' : ''}{clock(s.startsAt)}</span>
-                    <span className="show"><span className={s.platform}><PlatformLogo platform={s.platform} /></span><span><b>{s.name}</b> {s.live && <span className="pill err">Live now</span>}</span></span>
-                    {stream ? <button className="btn small" onClick={() => play(stream)}><Play className="icon" /> Watch</button>
-                      : s.url && <a className="btn small" href={s.url} target="_blank" rel="noopener noreferrer"><ExternalLink className="icon" /> Open</a>}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <div className="rowhead"><h2>Scheduled streams</h2></div>
+          <div className="soonlist">
+            {upcoming.map((u) => (
+              <ComingCard key={u.id} platform={u.platform} thumb={u.thumb} name={u.channel} title={u.title} url={u.url}
+                when={u.startsAt ? `${dayOf(u.startsAt)} at ${clock(u.startsAt)}` : 'Soon'} />
+            ))}
+          </div>
         </section>
-      </div>
-      <div className="rowhead"><button className="btn ghost small" onClick={() => openSettings('live')}>Edit shows and Twitch channels</button></div>
+      )}
+      <section>
+        <div className="rowhead">
+          <h2>Regular shows</h2>
+          <span className="grow" />
+          <button className="btn ghost small" onClick={() => openSettings('live')}><Pencil className="icon" /> Edit shows and channels</button>
+        </div>
+        {shows.length === 0 ? <div className="muted">{data.week.length ? `None on ${PLATFORM[filter as PlatformName]}.` : 'No regular shows saved. Add some with Edit.'}</div> : (
+          <div className="soonlist">
+            {shows.map((s) => {
+              const stream = streamFor(s);
+              return (
+                <ComingCard key={s.showId} platform={s.platform} thumb={s.thumb} name={s.name} days={s.days} url={s.url} live={s.live}
+                  when={s.live ? 'Live now' : `${s.dayLabel} ${s.approx ? 'around' : 'at'} ${clock(s.startsAt)}`} onPlay={stream && (() => play(stream))} />
+              );
+            })}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

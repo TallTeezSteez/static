@@ -10,3 +10,9 @@
 - **YouTube on phones:** YouTube doesn't allow its chat inside other sites there, so the panel says so and links out.
 
 **Not chosen:** one mixed list sorted by viewers (hides the platform again), and only a separate window for chat (covers the video, and phones don't have windows).
+
+## Regular shows (redone the same day)
+
+**Asked for:** Wyatt didn't like how "This week's shows" looked. It listed every airing, so a weekday show took five identical rows.
+
+One card per show: a picture (its live stream's, or its channel's newest video), when it's next on, and the seven days with the ones it airs on filled in. Clicking plays it here when it's live and opens its page when it isn't. Scheduled streams use the same card. A seven-column calendar was the other choice; with a few shows it would be mostly empty and doesn't fit a phone.

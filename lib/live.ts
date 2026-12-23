@@ -21,6 +21,8 @@ export type ShowSlot = {
   showId: string; name: string; platform: 'youtube' | 'twitch'; url: string;
   date: string; dayLabel: string; time: string; approx: boolean; startsAt: string; live: boolean;
   streamId?: string; // the live stream to play when the show is on
+  days?: number[]; // every weekday it airs, 0 = Sunday
+  thumb?: string;
 };
 
 export type LiveData = { youtube: LiveItem[]; twitch: LiveItem[]; upcoming: LiveItem[]; week: ShowSlot[]; notes: string[]; at: string };
@@ -58,7 +60,7 @@ function showStream(show: Show, live: LiveItem[]): LiveItem | undefined {
 }
 
 /** The next seven days of regular shows, soonest first. Today's slots that ended over 4 hours ago are left out. */
-export function weekSlots(shows: Show[], now: Date, tz: string, live: LiveItem[] = []): ShowSlot[] {
+export function weekSlots(shows: Show[], now: Date, tz: string, live: LiveItem[] = [], thumbs: Record<string, string> = {}): ShowSlot[] {
   const out: ShowSlot[] = [];
   for (let i = 0; i < 7; i++) {
     const day = localDate(new Date(now.getTime() + i * 86400_000), tz);
@@ -70,11 +72,23 @@ export function weekSlots(shows: Show[], now: Date, tz: string, live: LiveItem[]
       out.push({
         showId: show.id, name: show.name, platform: show.platform, url: show.url, date: day.date,
         dayLabel: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : DAY_NAMES[day.weekday],
-        time: show.time, approx: show.approx, startsAt: startsAt.toISOString(), live: !!stream, streamId: stream?.id,
+        time: show.time, approx: show.approx, startsAt: startsAt.toISOString(), live: !!stream, streamId: stream?.id, days: show.days, thumb: stream?.thumb || thumbs[show.id] || '',
       });
     }
   }
   return out.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}
+
+/** A picture for each YouTube show: the one from its channel's newest video. */
+async function showThumbs(deps: Deps, shows: Show[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const show of shows) {
+    if (show.platform !== 'youtube') continue;
+    const r = await deps.db.query<{ thumb: string }>(
+      `select thumb from videos where position(lower($1) in lower(channel_title)) > 0 and thumb <> '' order by published_at desc nulls last limit 1`, [show.match]);
+    if (r.rows[0]) out[show.id] = r.rows[0].thumb;
+  }
+  return out;
 }
 
 /** Makes sure each YouTube show's channel is in the channel list, so its streams get noticed. Looked up once per show. */
@@ -162,7 +176,7 @@ export async function getLive(deps: Deps, opts: { force?: boolean } = {}): Promi
   }
   const data: LiveData = {
     youtube, twitch, upcoming, notes, at: now.toISOString(),
-    week: weekSlots(settings.shows, now, settings.tz, [...youtube, ...twitch]),
+    week: weekSlots(settings.shows, now, settings.tz, [...youtube, ...twitch], await showThumbs(deps, settings.shows)),
   };
   await kvSet(db, 'live:cache', data);
   return data;

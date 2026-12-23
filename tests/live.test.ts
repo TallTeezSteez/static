@@ -107,6 +107,14 @@ describe('live now', () => {
     expect(data.notes).toEqual(['twitch-not-set-up']);
   });
 
+  it("gives a regular show its days and its channel's newest picture", async () => {
+    await db.query(`insert into videos (id, channel_id, channel_title, title, thumb, published_at) values
+      ('old00000001', 'c', 'The Pat McAfee Show', 'a', 'old.jpg', '2026-11-01'), ('new00000001', 'c', 'The Pat McAfee Show', 'b', 'new.jpg', '2026-11-14')`);
+    const data = await getLive(makeDeps(db));
+    expect(data.week.find((s) => s.showId === 'mcafee')).toMatchObject({ days: [1, 2, 3, 4, 5], thumb: 'new.jpg' });
+    expect(data.week.find((s) => s.showId === 'wan')).toMatchObject({ days: [5], thumb: '' });
+  });
+
   it('adds and removes Twitch channels by name or link', async () => {
     expect(cleanLogin('https://www.twitch.tv/Shroud')).toBe('shroud');
     expect(cleanLogin('  summit1g ')).toBe('summit1g');
