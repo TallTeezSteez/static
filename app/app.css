@@ -380,6 +380,33 @@ a.soon:hover, button.soon:hover { background: color-mix(in srgb, var(--surface) 
 @media (max-width: 1000px) and (orientation: landscape) { .playerwrap.chatting { --queue-w: 260px; } }
 @media (prefers-reduced-motion: reduce) { .chat { transition: none; } }
 
+/* Full screen: only the video, with chat see-through on top. A phone held upright keeps the video above its chat. */
+.hush { display: none; }
+@media (min-width: 1001px), (orientation: landscape) {
+  .playerwrap.fill .hush { display: block; position: absolute; inset: 0; }
+  .playerwrap.fill.asleep .hush { cursor: none; }
+  .playerwrap.fill .screen { right: 0; transition: none; }
+  .playerwrap.fill .nowbar { position: absolute; top: 0; left: 0; right: 0; z-index: 1; background: color-mix(in srgb, var(--panel) 88%, transparent); transition: opacity var(--dur-2) var(--ease); }
+  .playerwrap.fill.chatting .nowbar, .playerwrap.fill.queued .nowbar { right: var(--queue-w); }
+  .playerwrap.fill.asleep .nowbar { opacity: 0; pointer-events: none; }
+
+  /* The chat page is dark with light text. `screen` drops its dark background out, and the panel's shade keeps the words
+     readable. Under the mouse it turns solid: Twitch may refuse typing in a chat that isn't plainly visible. */
+  .playerwrap.fill .chat { border-left: 0; background: color-mix(in srgb, var(--shade) 45%, transparent); }
+  .playerwrap.fill .chat header { background: var(--panel); transition: opacity var(--dur-2) var(--ease); }
+  .playerwrap.fill .chat iframe { filter: contrast(1.45); mix-blend-mode: screen; }
+  .playerwrap.fill .nochat { color: var(--paper); }
+  .playerwrap.fill.asleep .chat:not(:hover) header { opacity: 0; }
+  .playerwrap.fill .chat:hover { background: var(--panel); }
+  .playerwrap.fill .chat:hover iframe { filter: none; mix-blend-mode: normal; }
+}
+/* Most laptop screens are a little taller than a video. Trimming the video's edges beats black bars, so long as it's only a
+   little: past these shapes the bars stay. With the mouse moving the whole video shows, so its own controls can be reached. */
+@media (min-aspect-ratio: 3/2) and (max-aspect-ratio: 2/1) {
+  .playerwrap.fill.asleep .screen { --w: max(100vw, 100dvh * 16 / 9); --h: max(100dvh, 100vw * 9 / 16); inset: auto; left: calc((100vw - var(--w)) / 2); top: calc((100dvh - var(--h)) / 2); width: var(--w); height: var(--h); }
+}
+@media (prefers-reduced-motion: reduce) { .playerwrap.fill .nowbar, .playerwrap.fill .chat header { transition: none; } }
+
 /* ---------- sports ---------- */
 .teamhead { position: relative; display: flex; align-items: center; gap: var(--sp-5); min-height: 132px; margin: var(--sp-3) 0 0; padding: var(--sp-5) var(--sp-6); border-radius: var(--r-2xl); overflow: hidden; background: var(--fill-soft); }
 .teamhead img { width: 84px; height: 84px; object-fit: contain; flex: none; }
