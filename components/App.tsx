@@ -190,6 +190,7 @@ export default function App() {
     { name: 'Settings', Icon: Gear, run: () => setSettingsAt('look') },
     { name: 'Settings: add your YouTube key or import', Icon: Gear, run: () => setSettingsAt('sources') },
     { name: 'Customize what shows up', Icon: Gear, run: () => setSettingsAt('customize') },
+    { name: 'Taste quiz: tune your picks', Icon: Gear, run: () => setSettingsAt('quiz') },
     ...(now ? [{ name: 'Close the player', Icon: X, run: closePlayer }] : []),
     { name: mini ? 'Open the left menu' : 'Fold the left menu', Icon: mini ? PanelLeftOpen : PanelLeftClose, run: toggleMenu },
   ];
