@@ -1,6 +1,7 @@
 import type { Db, Deps, Pick, Settings, TimeBucket } from './types';
 import { loadSettings } from './settings';
 import { pickSet, scoreVideo, type Candidate, type Scored } from './score';
+import { loadTuning, type Tuning } from './taste';
 import { MAX_SECONDS, MIN_SECONDS, isJunk } from './quality';
 
 export { MIN_SECONDS };
@@ -70,7 +71,7 @@ function fitsShelf(c: Candidate, shelf: string | undefined, settings: Settings):
 }
 
 /** Chooses from candidates already in memory. Returns fewer than asked, with exhausted=true, when the pool runs dry. */
-export function selectPicks(all: Candidate[], q: PickQuery, settings: Settings, now: Date, rng: () => number): { picks: Pick[]; exhausted: boolean } {
+export function selectPicks(all: Candidate[], q: PickQuery, settings: Settings, now: Date, rng: () => number, tuning?: Tuning): { picks: Pick[]; exhausted: boolean } {
   const n = Math.min(60, Math.max(1, q.n ?? 6));
   const exclude = new Set(q.exclude || []);
   const range = q.time ? TIME_RANGES[q.time] : null;
@@ -88,8 +89,8 @@ export function selectPicks(all: Candidate[], q: PickQuery, settings: Settings, 
     maxPerChannel: big ? (q.shelf ? 2 : 3) : 1,
   };
 
-  let chosen = pickSet(pool.filter((c) => c.shown < SHOWN_LIMIT).map((c) => scoreVideo(c, now)), opts);
-  if (chosen.length < n) chosen = pickSet(pool.map((c) => scoreVideo(c, now)), opts); // dry: bring back the passed-over ones
+  let chosen = pickSet(pool.filter((c) => c.shown < SHOWN_LIMIT).map((c) => scoreVideo(c, now, tuning)), opts);
+  if (chosen.length < n) chosen = pickSet(pool.map((c) => scoreVideo(c, now, tuning)), opts); // dry: bring back the passed-over ones
   return { picks: chosen.map(toPick), exhausted: chosen.length === pool.length }; // short of n only because of the per-channel limit: there is still more to scroll to
 }
 
@@ -104,9 +105,18 @@ async function markShown(db: Db, ids: string[], now: Date): Promise<void> {
 
 export async function getPicks(deps: Deps, q: PickQuery): Promise<{ picks: Pick[]; exhausted: boolean }> {
   const settings = await loadSettings(deps.db);
-  const result = selectPicks(await loadCandidates(deps.db, settings.blockWords, settings.hiddenTopics), q, settings, deps.now(), deps.rng);
+  const result = selectPicks(await loadCandidates(deps.db, settings.blockWords, settings.hiddenTopics), q, settings, deps.now(), deps.rng, await loadTuning(deps.db, settings));
   if (q.count !== false) await markShown(deps.db, result.picks.map((p) => p.id), deps.now());
   return result;
+}
+
+export const QUIZ_VIDEOS = 12;
+
+/** A mixed handful for the taste quiz to ask about: mostly channels he hasn't met, nothing he already gave a thumb. Doesn't count as showing them. */
+export async function getQuizVideos(deps: Deps): Promise<Pick[]> {
+  const settings = await loadSettings(deps.db);
+  const all = (await loadCandidates(deps.db, settings.blockWords, settings.hiddenTopics)).filter((c) => c.vote === 0 && c.progressS === 0);
+  return selectPicks(all, { n: QUIZ_VIDEOS }, { ...settings, mixNew: 0.8 }, deps.now(), deps.rng, await loadTuning(deps.db, settings)).picks;
 }
 
 /** Videos he started and didn't finish, latest first. Includes ones he found by searching. */
@@ -139,7 +149,7 @@ export async function getHome(deps: Deps, hasKey: boolean): Promise<Home> {
   const all = await loadCandidates(db, settings.blockWords, settings.hiddenTopics);
   const now = deps.now();
   const resume = await loadResume(db, now);
-  const tonight = selectPicks(all, { n: TONIGHT_COUNT, exclude: resume.map((p) => p.id) }, settings, now, deps.rng).picks;
+  const tonight = selectPicks(all, { n: TONIGHT_COUNT, exclude: resume.map((p) => p.id) }, settings, now, deps.rng, await loadTuning(db, settings)).picks;
   await markShown(db, tonight.map((p) => p.id), now);
   const shelves = [...settings.topics.filter((t) => !settings.hiddenTopics.includes(t.id)).map((t) => ({ id: t.id, name: t.name })), { id: 'regulars', name: 'Your regulars' }]
     .filter((s) => all.some((c) => fitsShelf(c, s.id, settings)));

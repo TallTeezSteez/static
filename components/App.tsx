@@ -38,7 +38,7 @@ export default function App() {
   const [tabWanted, setTabState] = useState<TabId>('watch');
   const [invite, setInvite] = useState<string | null>(null); // the secret from an invite link, until it's used or passed over
   const [list, setList] = useState<string | null>(null); // the Library list that's open
-  const [query, setQuery] = useState(''); // what he searched YouTube for; results cover the tab until he picks one
+  const [query, setQuery] = useState(''); // what he searched for; results cover the tab until he picks one
   const [now, setNow] = useState<NowPlaying | null>(null);
   const [settingsAt, setSettingsAt] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
@@ -190,6 +190,7 @@ export default function App() {
     { name: 'Settings', Icon: Gear, run: () => setSettingsAt('look') },
     { name: 'Settings: add your YouTube key or import', Icon: Gear, run: () => setSettingsAt('sources') },
     { name: 'Customize what shows up', Icon: Gear, run: () => setSettingsAt('customize') },
+    { name: 'Taste quiz: tune your picks', Icon: Gear, run: () => setSettingsAt('quiz') },
     ...(now ? [{ name: 'Close the player', Icon: X, run: closePlayer }] : []),
     { name: mini ? 'Open the left menu' : 'Fold the left menu', Icon: mini ? PanelLeftOpen : PanelLeftClose, run: toggleMenu },
   ];
@@ -221,7 +222,7 @@ export default function App() {
           <SearchBar query={query} onSearch={search} onClear={() => { if (query) setTab(tab); }} />
           <button className="iconbtn" onClick={() => setSettingsAt('look')} aria-label="Settings"><Gear className="icon" /></button>
         </div>
-        {query && <Search key={query} query={query} actions={actions} hasKey={bundle.has.youtubeKey} openSettings={openSettings} />}
+        {query && <Search key={query} query={query} actions={actions} playLive={start} hasKey={bundle.has.youtubeKey} openSettings={openSettings} />}
         {!query && tab === 'watch' && <Watch actions={actions} version={version} arrived={arrived} onNewSeen={() => setArrived(0)} openSettings={openSettings} />}
         {!query && tab === 'live' && <Live playLive={start} openSettings={openSettings} tz={settings.tz} />}
         {!query && tab === 'sports' && <Sports settings={settings} actions={actions} openSettings={openSettings} />}
@@ -265,19 +266,19 @@ function SideLists({ open, onOpen }: { open: string | null; onOpen: (id: string)
 
 type Command = { name: string; Icon: LucideIcon; run: () => void };
 
-/** Ctrl+K: type a few letters and press Enter. Whatever he typed can also go straight to a YouTube search. */
+/** Ctrl+K: type a few letters and press Enter. Whatever he typed can also go straight to a search. */
 function Palette({ commands, onSearch, onClose }: { commands: Command[]; onSearch: (q: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const [at, setAt] = useState(0);
   const text = q.trim();
   const shown: Command[] = commands.filter((c) => c.name.toLowerCase().includes(text.toLowerCase()));
-  if (text) shown.push({ name: `Search YouTube for "${text}"`, Icon: Glass, run: () => onSearch(text) });
+  if (text) shown.push({ name: `Search YouTube and Twitch for "${text}"`, Icon: Glass, run: () => onSearch(text) });
   const run = (c: Command) => { onClose(); c.run(); };
   const step = (n: number) => setAt((i) => (i + n + shown.length) % shown.length);
   return (
     <div className="scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="dialog palette" role="dialog" aria-label="Commands">
-        <input autoFocus type="text" placeholder="Go somewhere or search YouTube" aria-label="Command" value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }}
+        <input autoFocus type="text" placeholder="Go somewhere or search" aria-label="Command" value={q} onChange={(e) => { setQ(e.target.value); setAt(0); }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && shown[at]) { e.preventDefault(); run(shown[at]); }
             else if (e.key === 'ArrowDown') { e.preventDefault(); step(1); }

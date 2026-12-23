@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { Sparkles } from 'lucide-react';
 import { post, settingsSaved, type Settings, type SettingsBundle, type Topic } from './api';
 
 export type SaveFn = (patch: Partial<Settings>) => Promise<void>;
@@ -91,6 +92,11 @@ export default function Customize({ bundle, tabs, save, onDataChanged, onSection
       <p className="muted">{first
         ? 'This is your own Static. Switch off what you don\u2019t care about and add what you do. Nobody else sees your choices, and you can change them any time in Settings.'
         : 'Pick what shows up in your Static. Switched-off things come back just as they were when you switch them on again.'}</p>
+
+      <div className="setcard">
+        <div className="grow"><div className="ptitle">Tune it to you</div><div className="muted">A two-minute quiz about what you like. Your picks follow the answers.</div></div>
+        <button className="btn soft" onClick={() => onSection('quiz')}><Sparkles className="icon" /> {s.taste.at ? 'Retake the quiz' : 'Take the quiz'}</button>
+      </div>
 
       <h4>Videos</h4>
       <p className="muted">Each one is a row on the Watch page. Switch one off and its videos stay out of your picks too.</p>

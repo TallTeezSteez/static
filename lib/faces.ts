@@ -8,6 +8,7 @@ export type FaceKey = `youtube:${string}` | `twitch:${string}`; // a YouTube cha
 
 const KEY = 'live:faces';
 const FRESH_MS = 7 * 86400_000; // people rarely change their picture
+const KEEP_MS = 30 * 86400_000; // then forgotten, so passing searches don't pile up
 
 /** Profile pictures for these channels. Each is looked up once a week. A failed lookup just means no picture this time. */
 export async function getFaces(deps: Deps, yt: YouTube | null, keys: FaceKey[]): Promise<Record<string, string>> {
@@ -26,6 +27,9 @@ export async function getFaces(deps: Deps, yt: YouTube | null, keys: FaceKey[]):
     } catch { return false; }
   };
   const changed = await Promise.all([lookUp('twitch', (w) => twitchFaces(deps, w)), yt ? lookUp('youtube', (w) => yt.channelFaces(w)) : false]);
-  if (changed.some(Boolean)) await kvSet(deps.db, KEY, saved);
+  if (changed.some(Boolean)) {
+    const kept = Object.entries(saved).filter(([, f]) => now.getTime() - Date.parse(f.at) < KEEP_MS);
+    await kvSet(deps.db, KEY, Object.fromEntries(kept));
+  }
   return Object.fromEntries(keys.map((k) => [k, saved[k]?.url || '']));
 }

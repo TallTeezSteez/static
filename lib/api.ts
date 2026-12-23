@@ -4,13 +4,14 @@ import { jsonParam, kvGet, kvSet } from './db';
 import { cancelInvite, checkPersonPassword, cleanName, createInvite, ensurePerson, failsKey, findByName, forEachPerson, getPerson, join, listPeople, personDb, readInvite, removePerson, touchPerson, type Person } from './people';
 import { applyEvent } from './events';
 import { buildGames, refreshReleases } from './games';
-import { pruneCatalog, runGather } from './gather';
+import { fillShelves, pruneCatalog, runGather } from './gather';
 import { createList, deleteList, getLibraryPage, getListPage, isListId, loadLists, moveInList, renameList, setInList } from './lists';
 import { getLive } from './live';
 import { SECTIONS, addFeed, buildEdition, listFeeds, refreshFeeds } from './paper';
-import { getHome, getPicks } from './picks';
+import { getHome, getPicks, getQuizVideos } from './picks';
 import { markAllRead, readerArticles, readerIndex, subscribe } from './reader';
-import { searchFilters, searchYouTube } from './search';
+import { MAX_QUERY, searchFilters, searchYouTube } from './search';
+import { searchLive } from './searchlive';
 import { loadSecrets, loadSettings, saveSecrets, saveSettings, secretFlags } from './settings';
 import { isLeague, isSport } from './leagues';
 import { getScores } from './sports';
@@ -206,6 +207,9 @@ const PRIVATE: Record<string, Handler> = {
     }));
   },
 
+  // The taste quiz's "would you watch this?" round. The answers come back as ordinary thumbs.
+  'GET /api/quiz': async (c) => json({ picks: await getQuizVideos(c) }),
+
   // Searches all of YouTube. Runs only when asked (Enter, or More results): YouTube allows about 100 a day.
   'GET /api/search': async (c) => {
     const q = (c.url.searchParams.get('q') || '').trim();
@@ -219,6 +223,12 @@ const PRIVATE: Record<string, Handler> = {
       if (e instanceof YouTubeError) return bad(`YouTube said: ${e.message}`, 502);
       throw e;
     }
+  },
+
+  // The live half of a search, asked for on its own so it shows up without waiting for YouTube. Costs no YouTube searches.
+  'GET /api/search/live': async (c) => {
+    const q = (c.url.searchParams.get('q') || '').trim().slice(0, MAX_QUERY);
+    return q ? json(await searchLive(c, q)) : bad('Type something to search for.');
   },
 
   'POST /api/event': async (c) => ((await applyEvent(c, c.body || {})) ? json({ ok: true }) : bad('That did not make sense.')),
@@ -279,6 +289,8 @@ const PRIVATE: Record<string, Handler> = {
 
   'POST /api/refresh': async (c) => {
     // "only" lets the page ask for videos and the paper in two short requests instead of one long one.
+    // "shelves" fills just those, for shelves the taste quiz added a moment ago.
+    if (Array.isArray(c.body?.shelves)) return json({ gather: await fillShelves(c, c.body.shelves.filter((s: unknown) => typeof s === 'string')) });
     const force = !!c.body?.force;
     const only = c.body?.only;
     const gather = only === 'paper' ? undefined : await runGather(c, { force });

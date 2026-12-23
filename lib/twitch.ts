@@ -40,44 +40,74 @@ export function cleanLogin(input: string): string | null {
   return m ? m[1].toLowerCase() : null;
 }
 
+type Ask = (path: string, params: [string, string][]) => Promise<any[]>;
+
+/** A function that reads public lists off Twitch, signed in as the app. */
+async function twitchReader(deps: Deps): Promise<Ask> {
+  const token = await appToken(deps);
+  const { twitchId } = await loadSecrets(deps.db);
+  return async (path, params) => {
+    const res = await deps.fetch(`${HELIX}/${path}?${new URLSearchParams(params)}`, { headers: { 'client-id': twitchId!, authorization: `Bearer ${token}` } });
+    if (!res.ok) throw new Error(`Twitch answered ${res.status}`);
+    return ((await res.json()) as any).data || [];
+  };
+}
+
+const toStream = (s: any): TwitchStream => ({
+  login: String(s.user_login || '').toLowerCase(), name: s.user_name || s.user_login, title: s.title || '', game: s.game_name || '',
+  viewers: Number(s.viewer_count || 0), startedAt: s.started_at || '',
+  thumb: String(s.thumbnail_url || '').replace('{width}', '440').replace('{height}', '248'),
+});
+
 /** Who is live right now out of the saved Twitch channels. */
 export async function liveStreams(deps: Deps): Promise<TwitchStream[]> {
   const logins = (await listTwitchChannels(deps.db)).map((c) => c.login).slice(0, 300);
   if (logins.length === 0) return [];
-  const token = await appToken(deps);
-  const { twitchId } = await loadSecrets(deps.db);
+  const ask = await twitchReader(deps);
   const out: TwitchStream[] = [];
   for (let i = 0; i < logins.length; i += 100) {
-    const qs = new URLSearchParams();
-    for (const l of logins.slice(i, i + 100)) qs.append('user_login', l);
-    qs.set('first', '100');
-    const res = await deps.fetch(`${HELIX}/streams?${qs}`, { headers: { 'client-id': twitchId!, authorization: `Bearer ${token}` } });
-    if (!res.ok) throw new Error(`Twitch answered ${res.status}`);
-    const data: any = await res.json();
-    for (const s of data.data || []) {
-      out.push({
-        login: String(s.user_login || '').toLowerCase(), name: s.user_name || s.user_login, title: s.title || '', game: s.game_name || '',
-        viewers: Number(s.viewer_count || 0), startedAt: s.started_at || '',
-        thumb: String(s.thumbnail_url || '').replace('{width}', '440').replace('{height}', '248'),
-      });
-    }
+    out.push(...(await ask('streams', [...logins.slice(i, i + 100).map((l): [string, string] => ['user_login', l]), ['first', '100']])).map(toStream));
   }
   return out.sort((a, b) => b.viewers - a.viewers);
 }
 
 /** Profile pictures by login. */
 export async function twitchFaces(deps: Deps, logins: string[]): Promise<Record<string, string>> {
-  const token = await appToken(deps);
-  const { twitchId } = await loadSecrets(deps.db);
+  const ask = await twitchReader(deps);
   const out: Record<string, string> = {};
   for (let i = 0; i < logins.length; i += 100) {
-    const qs = new URLSearchParams(logins.slice(i, i + 100).map((l) => ['login', l]));
-    const res = await deps.fetch(`${HELIX}/users?${qs}`, { headers: { 'client-id': twitchId!, authorization: `Bearer ${token}` } });
-    if (!res.ok) throw new Error(`Twitch answered ${res.status}`);
-    const data: any = await res.json();
-    for (const u of data.data || []) out[String(u.login).toLowerCase()] = u.profile_image_url || '';
+    for (const u of await ask('users', logins.slice(i, i + 100).map((l): [string, string] => ['login', l]))) out[String(u.login).toLowerCase()] = u.profile_image_url || '';
   }
   return out;
+}
+
+export type TwitchChannel = { login: string; name: string; picture: string; game: string };
+
+/**
+ * Searches all of Twitch: channels by name, live or not, and when the words are exactly a game or category, its
+ * biggest streams. Who is live comes from the streams list, because the channel search runs a little behind.
+ */
+export async function searchTwitch(deps: Deps, query: string): Promise<{ streams: TwitchStream[]; channels: TwitchChannel[]; category: string | null }> {
+  const ask = await twitchReader(deps);
+  const [named, on, categories] = await Promise.all([
+    ask('search/channels', [['query', query], ['first', '20']]),
+    ask('search/channels', [['query', query], ['live_only', 'true'], ['first', '40']]),
+    ask('search/categories', [['query', query], ['first', '10']]),
+  ]);
+  const category = categories.find((g) => String(g.name).toLowerCase() === query.trim().toLowerCase());
+  const logins = [...new Set([...named, ...on].map((c) => String(c.broadcaster_login || '').toLowerCase()).filter(Boolean))];
+  const lists = await Promise.all([
+    logins.length ? ask('streams', logins.map((l): [string, string] => ['user_login', l])) : [],
+    category ? ask('streams', [['game_id', String(category.id)], ['language', 'en'], ['first', '12']]) : [],
+  ]);
+  const streams = new Map(lists.flat().map(toStream).map((s) => [s.login, s]));
+  return {
+    streams: [...streams.values()],
+    channels: named.map((c) => ({
+      login: String(c.broadcaster_login || '').toLowerCase(), name: c.display_name || c.broadcaster_login, picture: c.thumbnail_url || '', game: c.game_name || '',
+    })),
+    category: category?.name ?? null,
+  };
 }
 
 /** Step 1 of pulling in follows: the Twitch page that asks the owner to allow it. */

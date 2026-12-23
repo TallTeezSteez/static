@@ -30,7 +30,7 @@ function Face({ url, name }: { url?: string; name: string }) {
 }
 
 /** Who comes first, then what: the channel is the headline, the stream's title sits under it. */
-function LiveCard({ item, onPlay }: { item: LiveItem; onPlay: () => void }) {
+export function LiveCard({ item, onPlay, followed }: { item: LiveItem; onPlay: () => void; followed?: boolean }) {
   const started = item.startsAt && Date.parse(item.startsAt) <= Date.now() ? `Started ${ago(item.startsAt)}` : '';
   return (
     <button className="livecard" onClick={onPlay} aria-label={`Watch ${item.channel} on ${PLATFORM[item.platform]}`}>
@@ -43,11 +43,16 @@ function LiveCard({ item, onPlay }: { item: LiveItem; onPlay: () => void }) {
       <span className="words">
         <b className="who">{item.channel}</b>
         {item.title && <span className="what">{item.title}</span>}
-        {(item.game || started) && <span className="facts">{item.game && <span className="pill">{item.game}</span>}{started && <span>{started}</span>}</span>}
+        {(item.game || started || followed) && <span className="facts">{followed && <span className="fresh">You follow</span>}{item.game && <span className="pill">{item.game}</span>}{started && <span>{started}</span>}</span>}
       </span>
     </button>
   );
 }
+
+/** What the player needs to put a live stream on. */
+export const liveNow = (i: LiveItem): NowPlaying => (i.platform === 'twitch'
+  ? { kind: 'twitch', login: i.id, title: i.title, channel: i.channel }
+  : { kind: 'ytlive', id: i.id, title: i.title, channel: i.channel });
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -98,9 +103,7 @@ export default function Live({ playLive, openSettings, tz }: Props) {
   if (error && !data) return <div className="page"><div className="notice err">{error}</div></div>;
   if (!data) return <div className="page"><CardSkeletons /></div>;
 
-  const play = (i: LiveItem) => playLive(i.platform === 'twitch'
-    ? { kind: 'twitch', login: i.id, title: i.title, channel: i.channel }
-    : { kind: 'ytlive', id: i.id, title: i.title, channel: i.channel });
+  const play = (i: LiveItem) => playLive(liveNow(i));
   const total = data.youtube.length + data.twitch.length;
   const shown = PLATFORMS.filter((p) => filter === 'all' || filter === p);
   const off = (p: PlatformName) => data.notes.some((n) => n.startsWith(`${p}-`)); // its own notice already says why it's empty
