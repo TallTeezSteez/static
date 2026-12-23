@@ -1,3 +1,5 @@
+import type { Tuning } from './taste';
+
 // Scoring and choosing. Pure functions: no database, no clock of their own.
 
 export type Candidate = {
@@ -28,10 +30,14 @@ export function isNewChannel(c: Pick<Candidate, 'subscribed' | 'watchCount' | 'r
   return !c.subscribed && c.watchCount === 0 && c.rating <= 0;
 }
 
-export function scoreVideo(c: Candidate, now: Date): Scored {
+const HALF_LIFE_DAYS = { fresh: 4, any: 10, older: 30 };
+const LENGTH_FIT = { short: [0, 20 * 60], medium: [20 * 60, 60 * 60], long: [60 * 60, Infinity] };
+
+/** `tuning` is what the taste quiz and the thumbs say about this person. */
+export function scoreVideo(c: Candidate, now: Date, tuning?: Tuning): Scored {
   const ageDays = c.publishedAt ? Math.max(0.25, (now.getTime() - Date.parse(c.publishedAt)) / 86400_000) : 30;
   const isNew = isNewChannel(c);
-  let score = 2 * Math.pow(0.5, ageDays / 10); // fresh videos first; worth half as much every 10 days
+  let score = 2 * Math.pow(0.5, ageDays / HALF_LIFE_DAYS[tuning?.age ?? 'any']); // fresh videos first; worth half as much every 10 days, unless the quiz said otherwise
   let reason: string;
 
   if (isNew) {
@@ -48,7 +54,17 @@ export function scoreVideo(c: Candidate, now: Date): Scored {
   }
   score += Math.max(-1.8, Math.min(2.4, c.rating * 0.6));
 
-  if (c.durationS >= 20 * 60) score += 0.5; // he likes long ones
+  if (tuning) {
+    const loved = c.topics.find((t) => tuning.love.has(t));
+    if (loved) { score += 1.5; reason = `${isNew ? 'New to you' : reason} · you love ${tuning.love.get(loved)}`; }
+    const leans = c.topics.map((t) => tuning.lean.get(t) ?? 0);
+    if (leans.length) score += 1.5 * (leans.reduce((a, b) => a + b, 0) / leans.length);
+  }
+
+  if (tuning && tuning.length !== 'any') {
+    const [from, to] = LENGTH_FIT[tuning.length];
+    score += c.durationS >= from && c.durationS < to ? 0.9 : -0.6;
+  } else if (c.durationS >= 20 * 60) score += 0.5; // he likes long ones
   else if (c.durationS >= 10 * 60) score += 0.3;
   else if (c.durationS < 6 * 60) score -= 0.5;
 
