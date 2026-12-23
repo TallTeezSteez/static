@@ -4,7 +4,7 @@ Approved by the owner, Dec 10, 2026 ("go").
 
 - **Why:** he wants one place for video game news and a view of what's coming out on PC, Xbox and PlayStation.
 - **What:** a sixth tab, Games. Top: Coming soon (list or calendar). Below: news by platform. One platform filter (All, PC, Xbox, PlayStation) drives both and is remembered on the device.
-- **Goals:** release dates for his three platforms for the next year or so; big games by default with a "Show everything" switch; gaming news that includes Xbox and PlayStation, not only PC.
+- **Goals:** release dates for his three platforms for the next year or so; big games by default with a "Big games / All games" choice (it was a "Show everything" switch until Dec 23; the owner couldn't tell what it did); gaming news that includes Xbox and PlayStation, not only PC.
 - **Not doing:** wishlists, reminders, prices, Switch or phone games, reviews.
 - **Failure looks like:** the list is mostly shovelware; dates are a day off; it needs a new account or a paid plan.
 - **Constraints:** free tiers only; no new keys; nothing existing in the database is changed.
