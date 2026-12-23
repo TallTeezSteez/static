@@ -314,15 +314,27 @@ body { margin: 0; background: var(--ground); color: var(--ink); font-family: var
 .livecard .what { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: var(--fs-sm); line-height: 1.35; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .livecard .facts { display: flex; align-items: center; gap: var(--sp-2); max-width: 100%; margin-top: 6px; color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .livecard .facts .pill { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.coming { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); gap: 0 var(--sp-6); align-items: start; }
-.week { display: grid; gap: var(--sp-2); max-width: 760px; }
-.slot { display: grid; grid-template-columns: 110px 84px minmax(0, 1fr) auto; gap: var(--sp-3); align-items: center; padding: 10px 14px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--surface) 40%, transparent); }
-.slot.on { background: color-mix(in srgb, var(--red) 14%, transparent); }
-.slot .day { font-weight: var(--fw-bold); }
-.slot .time { font-family: var(--font-mono); color: var(--muted); }
-.slot .show { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
-.slot .show .icon { display: block; flex: none; width: 16px; height: 16px; color: var(--plat); }
-@media (max-width: 760px) { .slot { grid-template-columns: 84px 70px minmax(0, 1fr); } .slot .btn { grid-column: 1 / -1; } }
+/* Scheduled streams and regular shows: one wide card each, picture first. */
+.soonlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: var(--sp-3); }
+.soon { display: grid; grid-template-columns: 148px minmax(0, 1fr) auto; gap: var(--sp-4); align-items: center; min-width: 0; padding: var(--sp-2); border: 0; border-radius: var(--r-xl); background: color-mix(in srgb, var(--surface) 40%, transparent); color: inherit; font: inherit; text-align: left; text-decoration: none; }
+a.soon, button.soon { cursor: pointer; transition: background var(--dur-1) var(--ease); }
+a.soon:hover, button.soon:hover { background: color-mix(in srgb, var(--surface) 75%, transparent); }
+.soon:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.soon .shot { display: grid; grid-template: 100% / 100%; place-items: center; aspect-ratio: 16 / 9; border-radius: var(--r-lg); overflow: hidden; background: color-mix(in srgb, var(--plat) 18%, transparent); color: var(--plat); }
+.soon .shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.soon .shot .icon { width: 30px; height: 30px; }
+.soon .about { display: grid; gap: 3px; min-width: 0; }
+.soon .who, .soon .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.soon .who { font-size: var(--fs-md); }
+.soon .what { color: var(--muted); font-size: var(--fs-xs); }
+.soon .when { display: flex; align-items: center; gap: 6px; font-size: var(--fs-sm); }
+.soon .when.now { color: var(--red); font-weight: var(--fw-bold); }
+.soon .days { display: flex; gap: 4px; margin-top: 4px; }
+.soon .days span { display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--r-pill); color: var(--overlay); font-size: var(--fs-2xs); font-weight: var(--fw-bold); }
+.soon .days .on { background: var(--accent-soft); color: var(--accent); }
+.soon .go { padding-right: var(--sp-3); color: var(--plat); }
+.soon .go .icon { display: block; width: 20px; height: 20px; }
+@media (max-width: 760px) { .soon { grid-template-columns: 112px minmax(0, 1fr) auto; gap: var(--sp-3); } .soon .go { padding-right: var(--sp-1); } }
 
 /* Chat slides in from the right like the queue does, and the video moves over for it. */
 .chat { position: absolute; top: 0; right: 0; bottom: 0; width: var(--queue-w); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line-soft); transform: translateX(100%); visibility: hidden; transition: transform var(--dur-3) var(--ease), visibility var(--dur-3); }
