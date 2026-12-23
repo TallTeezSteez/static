@@ -109,6 +109,7 @@ function toVideo(it: any): Video {
     embeddable: it.status?.embeddable !== false,
     liveState,
     scheduledStart: live.scheduledStartTime || live.actualStartTime || null,
+    actualStart: live.actualStartTime || null,
     liveViewers: live.concurrentViewers !== undefined ? Number(live.concurrentViewers) : null,
     madeForKids: it.status?.madeForKids === true,
     lang: String(sn.defaultAudioLanguage || sn.defaultLanguage || ''),

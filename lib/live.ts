@@ -20,6 +20,7 @@ export type LiveItem = {
 export type ShowSlot = {
   showId: string; name: string; platform: 'youtube' | 'twitch'; url: string;
   date: string; dayLabel: string; time: string; approx: boolean; startsAt: string; live: boolean;
+  streamId?: string; // the live stream to play when the show is on
 };
 
 export type LiveData = { youtube: LiveItem[]; twitch: LiveItem[]; upcoming: LiveItem[]; week: ShowSlot[]; notes: string[]; at: string };
@@ -51,9 +52,9 @@ function localDate(at: Date, tz: string): { date: string; weekday: number } {
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-function showIsLive(show: Show, live: LiveItem[]): boolean {
+function showStream(show: Show, live: LiveItem[]): LiveItem | undefined {
   const match = show.match.toLowerCase();
-  return live.some((l) => l.platform === show.platform && (show.platform === 'twitch' ? l.id === match : l.channel.toLowerCase().includes(match)));
+  return live.find((l) => l.platform === show.platform && (show.platform === 'twitch' ? l.id === match : l.channel.toLowerCase().includes(match)));
 }
 
 /** The next seven days of regular shows, soonest first. Today's slots that ended over 4 hours ago are left out. */
@@ -64,12 +65,12 @@ export function weekSlots(shows: Show[], now: Date, tz: string, live: LiveItem[]
     for (const show of shows) {
       if (!show.days.includes(day.weekday)) continue;
       const startsAt = zonedToUtc(day.date, show.time, tz);
-      const isLive = i === 0 && showIsLive(show, live);
-      if (!isLive && startsAt.getTime() < now.getTime() - 4 * 3600_000) continue;
+      const stream = i === 0 ? showStream(show, live) : undefined;
+      if (!stream && startsAt.getTime() < now.getTime() - 4 * 3600_000) continue;
       out.push({
         showId: show.id, name: show.name, platform: show.platform, url: show.url, date: day.date,
         dayLabel: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : DAY_NAMES[day.weekday],
-        time: show.time, approx: show.approx, startsAt: startsAt.toISOString(), live: isLive,
+        time: show.time, approx: show.approx, startsAt: startsAt.toISOString(), live: !!stream, streamId: stream?.id,
       });
     }
   }
@@ -120,7 +121,7 @@ async function youtubeLive(deps: Deps, yt: YouTube, shows: Show[]): Promise<{ li
 
   const toItem = (v: (typeof videos)[number]): LiveItem => ({
     platform: 'youtube', id: v.id, title: v.title, channel: v.channelTitle, viewers: v.liveViewers, thumb: v.thumb,
-    startsAt: v.scheduledStart, url: `https://www.youtube.com/watch?v=${v.id}`,
+    startsAt: (v.liveState === 'live' && v.actualStart) || v.scheduledStart, url: `https://www.youtube.com/watch?v=${v.id}`,
   });
   const now = deps.now().getTime();
   return {

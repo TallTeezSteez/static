@@ -36,6 +36,7 @@ export type Video = {
   embeddable: boolean;
   liveState: 'none' | 'live' | 'upcoming';
   scheduledStart: string | null;
+  actualStart?: string | null; // when a stream really went live
   liveViewers: number | null;
   madeForKids: boolean;
   lang: string; // spoken language as YouTube reports it ("en", "en-US", "hi"), or '' when it doesn't say

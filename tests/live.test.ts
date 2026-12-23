@@ -34,7 +34,7 @@ describe('the week of regular shows', () => {
     expect(weekSlots(SHOWS, mondayEvening, TZ)[0].dayLabel).toBe('Tomorrow');
     const live: LiveItem[] = [{ platform: 'youtube', id: 'x', title: 'Live', channel: 'The Pat McAfee Show', viewers: 9, thumb: '', startsAt: null, url: '' }];
     const slots = weekSlots(SHOWS, mondayEvening, TZ, live);
-    expect(slots[0]).toMatchObject({ dayLabel: 'Today', showId: 'mcafee', live: true });
+    expect(slots[0]).toMatchObject({ dayLabel: 'Today', showId: 'mcafee', live: true, streamId: 'x' });
   });
 });
 
@@ -96,13 +96,13 @@ describe('live now', () => {
     const f = fakeFetch([
       ['playlistItems', () => ({ items: ['liveNOW0001', 'upcoming001', 'oldvideo001'].map((videoId) => ({ contentDetails: { videoId } })) })],
       ['/videos', () => ({ items: [
-        item('liveNOW0001', 'live', { actualStartTime: '2026-11-15T19:00:00Z', concurrentViewers: '4321' }),
+        item('liveNOW0001', 'live', { scheduledStartTime: '2026-11-15T18:30:00Z', actualStartTime: '2026-11-15T19:00:00Z', concurrentViewers: '4321' }),
         item('upcoming001', 'upcoming', { scheduledStartTime: '2026-11-16T02:00:00Z' }),
         item('oldvideo001', 'none'),
       ] })],
     ]);
     const data = await getLive(makeDeps(db, { fetch: f }));
-    expect(data.youtube).toEqual([expect.objectContaining({ id: 'liveNOW0001', channel: 'Streamer', viewers: 4321 })]);
+    expect(data.youtube).toEqual([expect.objectContaining({ id: 'liveNOW0001', channel: 'Streamer', viewers: 4321, startsAt: '2026-11-15T19:00:00Z' })]);
     expect(data.upcoming.map((u) => u.id)).toEqual(['upcoming001']);
     expect(data.notes).toEqual(['twitch-not-set-up']);
   });
