@@ -18,3 +18,16 @@
 One card per show: a picture (its live stream's, or its channel's newest video), when it's next on, and the seven days with the ones it airs on filled in. Clicking plays it here when it's live and opens its page when it isn't. Scheduled streams use the same card. A seven-column calendar was the other choice; with a few shows it would be mostly empty and doesn't fit a phone.
 
 **Profile pictures** (asked for the same day: it's what Wyatt looks for next to a name) sit beside every name on Live. They come from Twitch and YouTube, are looked up once a week per channel and kept in the `live:faces` row. A channel without one shows its first letter.
+
+## Full screen with see-through chat (same day)
+
+**Asked for:** one full screen, no black bars, nothing on it but the video and a translucent chat. There were two buttons: Twitch's own, which can't bring chat along, and Static's, which shrank the video to make room for chat.
+
+- **One button**, Full screen (F, and T still works). On a computer the players' own buttons are switched off. Phones keep them, since those also turn the picture sideways.
+- **Everything hides** until the mouse moves: the bar, the chat's header and the cursor. The video is another site's page, so a clear layer notices the mouse and then gets out of the way for the video's own controls (`useQuiet`).
+- **Chat** is still the real Twitch or YouTube chat, so typing works. Its dark background is blended away. Under the mouse it turns solid, because Twitch says it may turn typing off in a covered chat.
+- **Black bars:** a screen a little taller or wider than the video (3:2 to 2:1) trims the video's edges while the mouse is still. Other shapes keep their bars, since filling them would cut off too much.
+
+**Not chosen:** drawing our own chat from Twitch's message feed. It would look the same but be read-only and Twitch-only. Fading the whole chat was simpler but fades the words too.
+
+Twitch's embed rules say nothing should cover its player. Chat on top does, so a change on their side could break this; chat beside the video is unaffected.

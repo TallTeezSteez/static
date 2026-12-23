@@ -5,6 +5,7 @@ import { formatDuration } from '@/lib/duration';
 import { sendEvent, watchUrl, type Pick } from './api';
 import Below from './Below';
 import Chat from './Chat';
+import { useQuiet } from './useQuiet';
 import { PlatformBadge } from './Platform';
 import { SaveButton } from './SaveButton';
 
@@ -48,10 +49,14 @@ function chatAtStart(): boolean {
   try { return localStorage.getItem(CHAT_KEY) === 'open' && window.matchMedia(ROOMY).matches; } catch { return false; }
 }
 
+/** Where the page itself can go full screen, the players' own full screen buttons come off: theirs can't bring chat along.
+ *  Phones and tablets keep them, since theirs also turn the picture sideways. */
+const ourFullScreen = () => document.fullscreenEnabled && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+
 const CANT_EMBED = [100, 101, 150]; // removed, or the owner doesn't allow playing outside YouTube
 
 export default function Player({ now, autoplay, onPlay, onClose, onWatched, toast }: Props) {
-  const [fill, setFill] = useState(false); // the video and its bar cover the whole screen
+  const [fill, setFill] = useState(false); // full screen: just the video, with chat see-through on top
   const [queueOpen, setQueueOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(chatAtStart);
   const [chatLoaded, setChatLoaded] = useState(chatOpen); // stays loaded once opened, so closing it doesn't lose the conversation
@@ -59,6 +64,8 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
   const [docked, setDocked] = useState(false); // scrolled past: the video keeps playing small in the corner
   const [held, setHeld] = useState(0); // the space the big player took, kept while docked so the page doesn't jump
   const wrap = useRef<HTMLDivElement>(null);
+  const quiet = useQuiet(fill, wrap);
+  const [ours] = useState(ourFullScreen);
   const [blocked, setBlocked] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
   const player = useRef<any>(null);
@@ -127,7 +134,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
       holder.current.replaceChildren(mount);
       player.current = new window.YT.Player(mount, {
         videoId,
-        playerVars: { autoplay: 1, rel: 0, playsinline: 1, start: pick && pick.progressS > 30 ? Math.max(0, pick.progressS - 5) : 0, origin: window.location.origin },
+        playerVars: { autoplay: 1, rel: 0, playsinline: 1, fs: ours ? 0 : 1, start: pick && pick.progressS > 30 ? Math.max(0, pick.progressS - 5) : 0, origin: window.location.origin },
         events: {
           onStateChange: (e: any) => {
             if (e.data !== 0) return; // 0 = ended
@@ -152,7 +159,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoId]);
 
-  /** Fills the screen with the page itself, not just the video, so the queue and the buttons still work there. */
+  /** Puts the page itself in full screen, not just the video, so chat, the queue and the buttons still work there. */
   function toggleFill() {
     const root = document.documentElement;
     if (wrap.current?.classList.contains('fill')) {
@@ -183,7 +190,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
     return () => seen.disconnect();
   }, []);
 
-  // Keys: space play/pause, N next, Q queue, C chat or comments, T fill the screen. Ignored while typing.
+  // Keys: space play/pause, N next, Q queue, C chat or comments, F or T full screen. Ignored while typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -191,7 +198,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
       const p = player.current;
       if (e.key === ' ' && p?.getPlayerState) { e.preventDefault(); if (p.getPlayerState() === 1) p.pauseVideo(); else p.playVideo(); }
       else if (e.key === 'n' || e.key === 'N') next();
-      else if (e.key === 't' || e.key === 'T') toggleFill();
+      else if (/^[ft]$/i.test(e.key)) toggleFill();
       else if (e.key === 'q' || e.key === 'Q') setQueueOpen((v) => !v);
       else if (e.key === 'c' || e.key === 'C') talkKey.current();
       else if (e.key === 'Escape' && !document.querySelector('.menu')) { if (wrap.current?.classList.contains('fill')) toggleFill(); else { setQueueOpen(false); setChatOpen(false); setBelowOpen(false); } }
@@ -209,7 +216,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
   const queue = now.kind === 'video' ? now.queue : [];
   return (
     <>
-    <div ref={wrap} className={`playerwrap${showBelow && !fill ? ' roomy' : ''}${fill ? ' fill' : docked ? ' docked' : ''}${showQueue ? ' queued' : ''}${showChat ? ' chatting' : ''}`} style={docked && !fill ? { minHeight: held } : undefined}>
+    <div ref={wrap} className={`playerwrap${showBelow && !fill ? ' roomy' : ''}${fill ? ` fill${quiet.asleep ? ' asleep' : ''}` : docked ? ' docked' : ''}${showQueue ? ' queued' : ''}${showChat ? ' chatting' : ''}`} style={docked && !fill ? { minHeight: held } : undefined}>
       <div className="stage">
         <div className="dockbar">
           <span className="t">{title}</span>
@@ -218,7 +225,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
         </div>
         <div className="screen">
           {now.kind === 'twitch' ? (
-            <iframe title={title} allowFullScreen allow="autoplay; fullscreen"
+            <iframe title={title} allowFullScreen={!ours} allow={ours ? 'autoplay' : 'autoplay; fullscreen'}
               src={`https://player.twitch.tv/?channel=${encodeURIComponent(now.login)}&parent=${window.location.hostname}&autoplay=true`} />
           ) : cantEmbed ? (
             <div className="cover" style={pick?.thumb ? { backgroundImage: `url(${pick.thumb})` } : undefined}>
@@ -238,7 +245,8 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
             <div ref={holder} className="holder" />
           )}
         </div>
-        {stream && chatLoaded && <Chat platform={stream.platform} id={stream.id} channel={channel} open={showChat} onClose={() => showChatPanel(false)} />}
+        {fill && quiet.listening && <div className="hush" {...quiet.listen} />}
+        {stream && chatLoaded && <Chat over={fill} platform={stream.platform} id={stream.id} channel={channel} open={showChat} onClose={() => showChatPanel(false)} />}
         {upNext.length > 0 && (
           <>
             <div className="queueveil" onClick={() => setQueueOpen(false)} />
@@ -263,7 +271,7 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
           </>
         )}
       </div>
-      <div className="nowbar">
+      <div className="nowbar" onFocus={quiet.wake}>
         <div className="what">
           <h2 title={title}>{title}</h2>
           <div className="sub">{stream && <PlatformBadge platform={stream.platform} />}{channel}{pick?.reason ? ` · ${pick.reason}` : ''}</div>
@@ -291,8 +299,8 @@ export default function Player({ now, autoplay, onPlay, onClose, onWatched, toas
               <span>Comments<span className="desk"> &amp; description</span></span> <ChevronDown className="icon" />
             </button>
           )}
-          <button className="iconbtn" onClick={toggleFill} title={fill ? 'Back to normal (T)' : 'Fill the screen (T)'} aria-label={fill ? 'Back to normal' : 'Fill the screen'}>
-            {fill ? <Minimize2 className="icon" /> : <Maximize2 className="icon" />}
+          <button className="btn small" onClick={toggleFill} title={fill ? 'Exit full screen (F)' : 'Full screen (F)'} aria-label={fill ? 'Exit full screen' : 'Full screen'}>
+            {fill ? <Minimize2 className="icon" /> : <Maximize2 className="icon" />} <span className="desk">{fill ? 'Exit full screen' : 'Full screen'}</span>
           </button>
           <a className="iconbtn" href={outside} target="_blank" rel="noopener noreferrer" title="Open outside" aria-label="Open outside"><ExternalLink className="icon" /></a>
           <button className="iconbtn close" onClick={onClose} title="Close player" aria-label="Close player"><X className="icon" /></button>

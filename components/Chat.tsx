@@ -2,16 +2,17 @@
 import { ExternalLink, PictureInPicture2, X } from 'lucide-react';
 import { PLATFORM, type PlatformName } from './Platform';
 
-type Props = { platform: PlatformName; id: string; channel: string; open: boolean; onClose: () => void };
+type Props = { platform: PlatformName; id: string; channel: string; open: boolean; over: boolean; onClose: () => void };
 
 /** YouTube doesn't let its chat show inside other sites on phones and tablets. iPads call themselves Macs, but have a touch screen. */
 const onPhone = () => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
-/** A live stream's own chat, in a panel beside the video. `id` is the YouTube video or the Twitch login. */
-export default function Chat({ platform, id, channel, open, onClose }: Props) {
+/** A live stream's own chat, in a panel beside the video, or see-through on top of it (`over`) in full screen.
+ *  `id` is the YouTube video or the Twitch login. */
+export default function Chat({ platform, id, channel, open, over, onClose }: Props) {
   const key = encodeURIComponent(id);
   const host = encodeURIComponent(window.location.hostname);
-  const dark = document.documentElement.dataset.mode !== 'light';
+  const dark = over || document.documentElement.dataset.mode !== 'light'; // only a dark chat can be made see-through
   const inside = platform === 'twitch'
     ? `https://www.twitch.tv/embed/${key}/chat?parent=${host}${dark ? '&darkpopout' : ''}`
     : `https://www.youtube.com/live_chat?v=${key}&embed_domain=${host}${dark ? '&dark_theme=1' : ''}`;
