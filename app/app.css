@@ -152,8 +152,18 @@ body { margin: 0; background: var(--ground); color: var(--ink); font-family: var
 @media (prefers-reduced-motion: reduce) { .screen, .queue { transition: none; } }
 
 /* ---------- search ---------- */
+.searchnote { margin-top: var(--sp-4); font-size: var(--fs-sm); }
+.channels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: var(--sp-2) var(--sp-4); }
+.channel { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-2); border-radius: var(--r-lg); background: color-mix(in srgb, var(--surface) 40%, transparent); }
+.channel > img, .channel .nopic { flex: none; width: 44px; height: 44px; border-radius: var(--r-pill); box-shadow: 0 0 0 2px var(--plat); object-fit: cover; }
+.channel .nopic { display: grid; place-items: center; color: var(--plat); }
+.channel .whom { flex: 1; display: grid; gap: 1px; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.channel .whom > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.channel .whom .muted { font-size: var(--fs-xs); }
+.channel .whom:hover b { color: var(--accent); }
+.channel .livedot { display: inline-block; }
 .filters { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-@media (max-width: 760px) { .filters { width: 100%; flex-wrap: nowrap; gap: var(--sp-1); } .filters select { flex: 1 1 auto; min-width: 0; } }
+@media (max-width: 760px) { .filters { width: 100%; flex-wrap: nowrap; gap: var(--sp-1); } .filters select { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); } }
 
 /* ---------- video cards ---------- */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: var(--sp-8) var(--sp-4); }

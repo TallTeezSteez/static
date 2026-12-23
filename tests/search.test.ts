@@ -138,3 +138,54 @@ describe('searching YouTube', () => {
     expect((await db.query<any>('select id from videos order by id')).rows.map((x) => x.id)).toEqual([vidId(1), vidId(2)]);
   });
 });
+
+describe('the live half of a search', () => {
+  let db: Db; let deps: Deps; let cookie: string; let net: ReturnType<typeof fakeFetch>;
+  const chan = (login: string, over: any = {}) => ({ broadcaster_login: login, display_name: login, game_name: 'Chess', thumbnail_url: `https://t/${login}.png`, ...over });
+  const stream = (login: string, viewers: number, over: any = {}) => ({ user_login: login, user_name: login, title: 'hello', game_name: 'Just Chatting', viewer_count: viewers, started_at: '2026-11-15T19:00:00Z', thumbnail_url: 'https://t/{width}x{height}.jpg', ...over });
+  let on: any[]; let twitchDown: boolean;
+  beforeEach(async () => {
+    db = await testDb();
+    on = [stream('shroud', 50), stream('shroudfan', 900), stream('random', 5000)];
+    twitchDown = false;
+    net = fakeFetch([
+      ['oauth2/token', () => ({ access_token: 'T', expires_in: 3600 })],
+      ['search/channels', () => (twitchDown ? new Response('no', { status: 500 }) : { data: [chan('shroudfan'), chan('shroud'), chan('random'), chan('shroud_clips')] })],
+      ['search/categories', () => ({ data: [{ id: '7', name: 'Valorant' }, { id: '8', name: 'Valorant Mobile' }] })],
+      ['game_id=7', () => ({ data: [stream('tenz', 3000, { game_name: 'Valorant' })] })],
+      ['helix/streams', (url) => { const asked = new URL(url).searchParams.getAll('user_login'); return { data: on.filter((s) => asked.includes(s.user_login)) }; }],
+    ]);
+    deps = makeDeps(db, { fetch: net });
+    cookie = await signIn(deps);
+    await saveSecrets(db, { twitchId: 'id', twitchSecret: 'secret' });
+  });
+  afterAll(closeDb);
+  const find = async (q: string) => (await call(deps, 'GET', `/api/search/live?q=${encodeURIComponent(q)}`, undefined, cookie)).body;
+
+  it('puts the exact name first, then viewers, and leaves out loose matches', async () => {
+    const r = await find('Shroud');
+    expect(r.live.map((i: any) => i.id)).toEqual(['shroud', 'shroudfan']);
+    expect(r.live[0]).toMatchObject({ platform: 'twitch', viewers: 50, followed: false, thumb: 'https://t/440x248.jpg' });
+    expect(r.channels.map((c: any) => [c.login, c.live])).toEqual([['shroud', true], ['shroudfan', true], ['shroud_clips', false]]);
+    expect(net.calls.some((u) => u.includes('googleapis'))).toBe(false);
+  });
+
+  it('puts his own live channels ahead of everyone, once each', async () => {
+    await call(deps, 'POST', '/api/twitch/channels', { login: 'shroudfan' }, cookie);
+    const r = await find('shroud');
+    expect(r.live.map((i: any) => [i.id, i.followed])).toEqual([['shroudfan', true], ['shroud', false]]);
+    expect(r.channels.find((c: any) => c.login === 'shroudfan').followed).toBe(true);
+  });
+
+  it("shows a game's biggest streams when the search is that game", async () => {
+    expect((await find('valorant')).live.map((i: any) => i.id)).toEqual(['tenz']);
+  });
+
+  it('keeps going when Twitch is down or not set up', async () => {
+    twitchDown = true;
+    expect(await find('shroud')).toEqual({ live: [], channels: [], notes: ['twitch-unavailable'] });
+    await saveSecrets(db, { twitchId: '', twitchSecret: '' });
+    expect((await find('shroud')).notes).toEqual(['twitch-not-set-up']);
+    expect((await call(deps, 'GET', '/api/search/live?q=x')).status).toBe(401);
+  });
+});
