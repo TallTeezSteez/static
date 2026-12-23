@@ -7,6 +7,7 @@ import { Lead, Row } from './Paper';
 type Props = { toast: (msg: string) => void; openSettings: (section: string) => void };
 type Filter = 'all' | PlatformId;
 type View = 'list' | 'calendar';
+type Size = 'big' | 'all';
 
 const FILTERS: { id: Filter; name: string }[] = [
   { id: 'all', name: 'All' }, { id: 'pc', name: 'PC' }, { id: 'xbox', name: 'Xbox' }, { id: 'ps', name: 'PlayStation' },
@@ -141,12 +142,13 @@ export default function Games({ toast, openSettings }: Props) {
   const [busy, setBusy] = useState(false);
   const [filter, setFilterState] = useState<Filter>('all');
   const [view, setViewState] = useState<View>('list');
-  const [everything, setEverything] = useState(false);
+  const [size, setSizeState] = useState<Size>('big');
 
   const load = useCallback(() => get<GamesPage>('/api/games').then((d) => { setData(d); setError(''); }).catch((e) => setError(e.message)), []);
   useEffect(() => {
     setFilterState(remember<Filter>('static:games-filter', 'all', ['all', 'pc', 'xbox', 'ps']));
     setViewState(remember<View>('static:games-view', 'list', ['list', 'calendar']));
+    setSizeState(remember<Size>('static:games-size', 'big', ['big', 'all']));
     load();
   }, [load]);
   useEffect(() => {
@@ -157,6 +159,7 @@ export default function Games({ toast, openSettings }: Props) {
 
   const setFilter = (f: Filter) => { setFilterState(f); store('static:games-filter', f); };
   const setView = (v: View) => { setViewState(v); store('static:games-view', v); };
+  const setSize = (v: Size) => { setSizeState(v); store('static:games-size', v); };
 
   async function refresh() {
     setBusy(true);
@@ -172,8 +175,8 @@ export default function Games({ toast, openSettings }: Props) {
   if (!data) return <div className="center"><span className="spinner" /></div>;
 
   const mine = data.releases.filter((r) => filter === 'all' || r.platforms.includes(filter));
-  const releases = everything ? mine : mine.filter((r) => r.hypes >= data.bigHypes);
-  const hidden = mine.length - releases.length;
+  const big = mine.filter((r) => r.hypes >= data.bigHypes);
+  const releases = size === 'all' ? mine : big;
   const news = data.news.filter((s) => filter === 'all' || s.platform === filter || s.platform === null);
 
   return (
@@ -196,14 +199,22 @@ export default function Games({ toast, openSettings }: Props) {
           <div className="gamehead">
             <h2>Coming soon</h2>
             <span className="grow" />
-            <label className="showall"><span>Show everything</span>
-              <span className="toggle"><input type="checkbox" checked={everything} onChange={(e) => setEverything(e.target.checked)} /><span /></span>
-            </label>
+            {mine.length > 0 && (
+              <div className="segmented" role="group" aria-label="Which games">
+                <button className={size === 'big' ? 'on' : ''} aria-pressed={size === 'big'} onClick={() => setSize('big')}>Big games <span className="muted">{big.length}</span></button>
+                <button className={size === 'all' ? 'on' : ''} aria-pressed={size === 'all'} onClick={() => setSize('all')}>All games <span className="muted">{mine.length}</span></button>
+              </div>
+            )}
             <div className="segmented" role="group" aria-label="View">
               <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')}><List className="icon" /> List</button>
               <button className={view === 'calendar' ? 'on' : ''} onClick={() => setView('calendar')}><CalendarDays className="icon" /> Calendar</button>
             </div>
           </div>
+          {mine.length > 0 && (
+            <p className="gamesnote">{size === 'big'
+              ? `Games at least ${data.bigHypes} people are waiting for on IGDB, where these dates come from.`
+              : 'Big games plus the small and indie ones that only a few people are waiting for.'}</p>
+          )}
           {!data.keys && (
             <div className="notice">
               <span className="grow">Release dates come from a free game database that uses your Twitch keys. Add them once and this fills in.</span>
@@ -214,10 +225,9 @@ export default function Games({ toast, openSettings }: Props) {
             <div className="notice warn"><span className="grow">Release dates didn&apos;t update: {data.releasesError}. {data.releases.length ? 'Showing the last list that came in.' : ''}</span></div>
           )}
           {data.keys && releases.length === 0 && !data.releasesError && (
-            <div className="muted">{mine.length ? 'No big releases on this platform yet. Turn on "Show everything" to see the smaller ones.' : 'Nothing has come in yet. Press the refresh button at the top.'}</div>
+            <div className="muted">{mine.length ? 'No big games on this platform yet. Pick All games to see the smaller ones.' : 'Nothing has come in yet. Press the refresh button at the top.'}</div>
           )}
           {releases.length > 0 && (view === 'list' ? <ReleaseList releases={releases} today={data.today} /> : <ReleaseCalendar releases={releases} today={data.today} />)}
-          {hidden > 0 && releases.length > 0 && <div className="muted fine">{hidden} smaller games are hidden. &quot;Show everything&quot; brings them in.</div>}
         </section>
 
         {news.length === 0 && <section className="psection"><h2>News</h2><div className="muted">No gaming news yet. It fills in every morning, or press the refresh button at the top.</div></section>}

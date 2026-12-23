@@ -443,7 +443,7 @@ a.rel:hover b { color: var(--accent); }
 .plat.pc { color: var(--pc); background: color-mix(in srgb, var(--pc) 16%, transparent); }
 .plat.xbox { color: var(--xbox); background: color-mix(in srgb, var(--xbox) 16%, transparent); }
 .plat.ps { color: var(--ps); background: color-mix(in srgb, var(--ps) 16%, transparent); }
-.gamespage .fine { margin-top: var(--sp-3); font-size: var(--fs-xs); }
+.gamesnote { max-width: 70ch; margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--fs-sm); }
 .calhead { display: flex; align-items: center; justify-content: center; gap: var(--sp-3); margin: var(--sp-2) 0 var(--sp-3); font-size: var(--fs-lg); }
 .calhead b { min-width: 170px; text-align: center; }
 .calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
@@ -467,7 +467,11 @@ button.cell:not(:disabled):hover, .cell.on { border-color: var(--accent); }
   .calgrid .dow { padding: 2px 0; text-align: center; }
   .gamespage .pagehead .cluster { width: 100%; }
   .gamespage .pagehead .segmented { order: 0; flex: 1; width: auto; }
-  .gamehead .segmented { order: 3; }
+  .gamehead h2 { width: 100%; }
+  .gamehead .grow { display: none; }
+  .gamehead { justify-content: space-between; gap: var(--sp-2); }
+  .gamehead .segmented button { padding-inline: 9px; }
+  .gamehead .segmented .icon { display: none; }
 }
 
 /* ---------- reader ---------- */
