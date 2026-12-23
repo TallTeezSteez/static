@@ -54,6 +54,9 @@ export default function Feed({ shelf, sort, time, first, skip, startOver, onLoad
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shelf, sort, time]);
 
+  // The first page can't wait for the bottom to come near: on a phone the gray stand-ins push it far down.
+  useEffect(() => { if (have.current.size === 0) more(); }, [more]);
+
   useEffect(() => {
     const el = end.current;
     if (!el || done) return;

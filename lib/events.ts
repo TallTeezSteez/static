@@ -100,7 +100,7 @@ export async function applyEvent(deps: Deps, ev: AppEvent): Promise<boolean> {
       const id = chan || (vid ? await channelOf(db, vid) : null);
       if (!id) return false;
       await db.query(
-        `insert into channels (id, title, hidden) values ($1, coalesce((select channel_title from videos where channel_id = $1 limit 1), ''), $2)
+        `insert into channels (id, title, source, hidden) values ($1, coalesce((select channel_title from videos where channel_id = $1 limit 1), ''), 'search', $2)
          on conflict (id) do update set hidden = $2`,
         [id, ev.type === 'hide_channel']);
       return true;

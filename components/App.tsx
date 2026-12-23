@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Clock, Gamepad2, Heart, Library as LibraryIcon, ListVideo, Newspaper, PanelLeftClose, PanelLeftOpen, Rss, PlayCircle, Radio, Search as Glass, Settings as Gear, Trophy, X, type LucideIcon } from 'lucide-react';
+import { Clock, Gamepad2, Heart, Library as LibraryIcon, ListVideo, Newspaper, PanelLeftClose, PanelLeftOpen, Rss, PlayCircle, Radio, Search as Glass, Settings as Gear, Trophy, Tv, X, type LucideIcon } from 'lucide-react';
 import { installDialogKeys } from '@/theme/dialog-keys.js';
 import { get, post, putSettings, type Pick, type SettingsBundle } from './api';
 import { Join, NoDatabase, SignIn } from './Gate';
@@ -13,6 +13,7 @@ import Search, { SearchBar } from './Search';
 import Player, { type NowPlaying } from './Player';
 import Settings, { applyLook } from './Settings';
 import Sports from './Sports';
+import Subscriptions from './Subscriptions';
 import Watch from './Watch';
 import type { PickActions } from './PickCard';
 import { useSaved } from './saved';
@@ -20,13 +21,14 @@ import { useSaved } from './saved';
 type Status = { db: boolean; setup: boolean; authed: boolean; error?: string };
 const TABS = [
   { id: 'watch', name: 'Watch', Icon: PlayCircle },
+  { id: 'subs', name: 'Subscriptions', short: 'Subs', Icon: Tv },
   { id: 'live', name: 'Live', Icon: Radio },
   { id: 'sports', name: 'Sports', Icon: Trophy },
   { id: 'paper', name: 'Paper', Icon: Newspaper },
   { id: 'reader', name: 'Reader', Icon: Rss },
   { id: 'games', name: 'Games', Icon: Gamepad2 },
   { id: 'library', name: 'Library', Icon: LibraryIcon },
-] as const;
+] as const satisfies readonly { id: string; name: string; short?: string; Icon: LucideIcon }[];
 type TabId = (typeof TABS)[number]['id'];
 const MENU_KEY = 'static-menu'; // remembered per device: 'mini' or 'full'
 const SEARCH_HASH = 'search=';
@@ -37,7 +39,7 @@ export default function App() {
   const [bundle, setBundle] = useState<SettingsBundle | null>(null);
   const [tabWanted, setTabState] = useState<TabId>('watch');
   const [invite, setInvite] = useState<string | null>(null); // the secret from an invite link, until it's used or passed over
-  const [list, setList] = useState<string | null>(null); // the Library list that's open
+  const [list, setList] = useState<string | null>(null); // the Library list or the subscribed channel that's open
   const [query, setQuery] = useState(''); // what he searched for; results cover the tab until he picks one
   const [now, setNow] = useState<NowPlaying | null>(null);
   const [settingsAt, setSettingsAt] = useState<string | null>(null);
@@ -205,7 +207,7 @@ export default function App() {
           </button>
         </div>
         {tabs.map(({ id, name, Icon }) => (
-          <button key={id} className={`navbtn${tab === id && !query && !list ? ' on' : ''}`} aria-current={tab === id && !query ? 'page' : undefined} onClick={() => setTab(id)} aria-label={name} title={mini ? name : undefined}><Icon className="icon" /> <span>{name}</span></button>
+          <button key={id} className={`navbtn${tab === id && !query && !(list && id === 'library') ? ' on' : ''}`} aria-current={tab === id && !query ? 'page' : undefined} onClick={() => setTab(id)} aria-label={name} title={mini ? name : undefined}><Icon className="icon" /> <span>{name}</span></button>
         ))}
         {!mini && tabs.some((t) => t.id === 'library') && <SideLists open={tab === 'library' && !query ? list : null} onOpen={(id) => setTab('library', id)} />}
         <span className="grow" />
@@ -224,6 +226,7 @@ export default function App() {
         </div>
         {query && <Search key={query} query={query} actions={actions} playLive={start} hasKey={bundle.has.youtubeKey} openSettings={openSettings} />}
         {!query && tab === 'watch' && <Watch actions={actions} version={version} arrived={arrived} onNewSeen={() => setArrived(0)} openSettings={openSettings} />}
+        {!query && tab === 'subs' && <Subscriptions actions={actions} open={list} onOpen={(id) => setTab('subs', id)} openSettings={openSettings} />}
         {!query && tab === 'live' && <Live playLive={start} openSettings={openSettings} tz={settings.tz} />}
         {!query && tab === 'sports' && <Sports settings={settings} actions={actions} openSettings={openSettings} />}
         {!query && tab === 'paper' && <Paper actions={actions} openSettings={openSettings} tz={settings.tz} />}
@@ -232,8 +235,8 @@ export default function App() {
         {!query && tab === 'library' && <Library actions={actions} open={list} onOpen={(id) => setTab('library', id)} />}
         <div className="phonenav phone-only">
           <nav className="bottomnav">
-            {tabs.map(({ id, name, Icon }) => (
-              <button key={id} className={tab === id && !query ? 'on' : ''} onClick={() => setTab(id)} aria-label={name}><Icon className="icon" /><span>{name}</span></button>
+            {tabs.map(({ id, name, Icon, ...t }) => (
+              <button key={id} className={tab === id && !query ? 'on' : ''} onClick={() => setTab(id)} aria-label={name}><Icon className="icon" /><span>{'short' in t ? t.short : name}</span></button>
             ))}
           </nav>
         </div>

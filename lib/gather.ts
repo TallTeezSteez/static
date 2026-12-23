@@ -3,6 +3,7 @@ import { jsonParam, kvGet, kvSet } from './db';
 import { loadSecrets, loadSettings } from './settings';
 import { worthKeepingFromSearch } from './quality';
 import { STARTER_CHANNELS } from './starter';
+import { syncSubscriptions } from './subs';
 import { CLASSIFY_VERSION, classify } from './topics';
 import { QuotaError, YouTube, YouTubeError } from './youtube';
 
@@ -11,6 +12,7 @@ export const SEARCH_STALE_MS = 20 * 3600_000;
 export const MAX_SEARCHES_PER_DAY = 24; // per run (the name is from when a day had one run)
 export const SEARCH_DAILY_CAP = 72; // across every run in one day; YouTube's own limit is about 100
 const MAX_CHANNELS = 400;
+const ALWAYS_CHECKED = 300; // with more than MAX_CHANNELS, the ones past this take turns
 const CHANNEL_BATCH = 20;
 const SEARCH_WINDOW_DAYS = 21;
 
@@ -67,6 +69,9 @@ export async function upsertVideos(db: Db, videos: Video[], topics: Topic[], sou
     );
   }
 }
+
+/** Videos looked at on purpose (a search, a channel's page): kept for a couple of days, out of the picks. */
+export const saveLookups = (db: Db, videos: Video[], topics: Topic[]) => upsertVideos(db, videos, topics, 'lookup');
 
 /**
  * Files every video again under the current rules. Videos a search found keep their shelves, because the
@@ -149,12 +154,15 @@ async function gatherUploads(deps: Deps, yt: YouTube, topics: Topic[], hiddenTop
   const { db } = deps;
   let error: string | undefined;
   try { await addStarterChannels(deps, yt); } catch (e) { if (e instanceof QuotaError) error = e.message; /* anything else: try again next run */ }
+  await syncSubscriptions(deps, yt);
   const chans = await db.query<{ id: string }>(
-    `select id from channels
+    `select id from (select id, uploads_checked_at,
+       row_number() over (order by subscribed desc, recent_count desc, rating desc, watch_count desc, id) as place
+     from channels
      where not hidden and rating > -3
        and (subscribed or watch_count > 0 or rating > 0 or source in ('manual', 'default'))
        and not (source = 'default' and topic = any($1::text[]) and not subscribed and watch_count = 0 and rating <= 0)
-     order by subscribed desc, recent_count desc, rating desc, watch_count desc, id
+     ) x order by place > ${ALWAYS_CHECKED}, case when place > ${ALWAYS_CHECKED} then uploads_checked_at end nulls first, place
      limit ${MAX_CHANNELS}`,
     [hiddenTopics], // a starter channel nobody asked for isn't worth checking while its shelf is off
   );
@@ -379,7 +387,9 @@ export async function pruneCatalog(db: Db, now: Date): Promise<void> {
   await db.query(
     `delete from videos v where coalesce(v.published_at, v.fetched_at) < $1 and v.live_state = 'none' and v.source <> 'lookup'
        and not exists (select 1 from vstate s where s.video_id = v.id and (s.later or s.progress_s > 0 or s.vote <> 0))
-       and not ${ON_A_LIST}`,
+       and not ${ON_A_LIST}
+       and not (exists (select 1 from channels c where c.id = v.channel_id and (c.subscribed or c.source = 'manual'))
+                and v.id = (select n.id from videos n where n.channel_id = v.channel_id order by n.published_at desc nulls last, n.id limit 1))`,
     [cutoff],
   );
   // Search results are often old videos, so they go by when they were looked up: two days, or sixty once watched.

@@ -14,6 +14,7 @@ const DAY_MS = 86400_000;
 const SORTS = ['relevance', 'date', 'viewCount'] as const;
 const WINDOWS = { any: 0, today: DAY_MS, week: 7 * DAY_MS, month: 30 * DAY_MS, year: 365 * DAY_MS };
 export const MAX_QUERY = 200;
+export const WATCHED = 'You watched this';
 
 export type SearchSort = (typeof SORTS)[number];
 export type SearchWhen = keyof typeof WINDOWS;
@@ -74,7 +75,7 @@ export async function loadResults(deps: Deps, ids: string[]): Promise<Pick[]> {
      where v.id = any($1) order by array_position($1::text[], v.id)`, [ids]);
   return r.rows.map((x) => {
     const s = scoreVideo(rowToCandidate(x), deps.now());
-    const reason = x.seen ? 'You watched this' : s.isNew && s.progressS <= 30 ? '' : s.reason;
+    const reason = x.seen ? WATCHED : s.isNew && s.progressS <= 30 ? '' : s.reason;
     const pick: Pick = { ...toPick(s), isNew: false, reason };
     if (x.live_state !== 'none') pick.live = x.live_state;
     return pick;

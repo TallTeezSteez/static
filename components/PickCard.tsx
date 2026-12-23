@@ -61,7 +61,7 @@ export function PickCard({ pick, queue, actions, small, extra }: { pick: Pick; q
         <div className="txt">
           <h3 className="title" onClick={play} title={pick.title}>{pick.title}</h3>
           <div className="meta">{pick.channelTitle}</div>
-          <div className="meta">{compact(pick.views)} views, {ago(pick.publishedAt)}{pick.isNew && <span className="fresh">New to you</span>}</div>
+          <div className="meta">{compact(pick.views)} views, {ago(pick.publishedAt)}{pick.isNew && <span className="fresh">New to you</span>}{pick.seen && ', watched'}</div>
           {!pick.embeddable && <div className="meta">Opens on YouTube</div>}
         </div>
         <span className="touchsave"><SaveButton pick={pick} toast={actions.toast} /></span>
