@@ -2,6 +2,7 @@
 import type { Pick, Settings } from '@/lib/types';
 export type { Pick, Settings, Topic, Show, SportId, Team, TimeBucket } from '@/lib/types';
 export type { Home } from '@/lib/picks';
+export type { FoundChannel, LiveSearch } from '@/lib/searchlive';
 export type { SearchPage, SearchSort, SearchWhen } from '@/lib/search';
 export type { LibraryPage as Library, ListPage, VideoList } from '@/lib/lists';
 export type { SubAccount, SubChannel, SubChannelPage, SubsPage, SubVideos } from '@/lib/subs';

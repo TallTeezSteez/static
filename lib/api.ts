@@ -10,7 +10,8 @@ import { getLive } from './live';
 import { SECTIONS, addFeed, buildEdition, listFeeds, refreshFeeds } from './paper';
 import { getHome, getPicks } from './picks';
 import { markAllRead, readerArticles, readerIndex, subscribe } from './reader';
-import { searchFilters, searchYouTube } from './search';
+import { MAX_QUERY, searchFilters, searchYouTube } from './search';
+import { searchLive } from './searchlive';
 import { loadSecrets, loadSettings, saveSecrets, saveSettings, secretFlags } from './settings';
 import { isLeague, isSport } from './leagues';
 import { getScores } from './sports';
@@ -220,6 +221,12 @@ const PRIVATE: Record<string, Handler> = {
       if (e instanceof YouTubeError) return bad(`YouTube said: ${e.message}`, 502);
       throw e;
     }
+  },
+
+  // The live half of a search, asked for on its own so it shows up without waiting for YouTube. Costs no YouTube searches.
+  'GET /api/search/live': async (c) => {
+    const q = (c.url.searchParams.get('q') || '').trim().slice(0, MAX_QUERY);
+    return q ? json(await searchLive(c, q)) : bad('Type something to search for.');
   },
 
   'POST /api/event': async (c) => ((await applyEvent(c, c.body || {})) ? json({ ok: true }) : bad('That did not make sense.')),
