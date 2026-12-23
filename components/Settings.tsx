@@ -1,12 +1,13 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Info, ListVideo, Newspaper, Palette, Radio, SlidersHorizontal, SquareCheck, Trash2, Trophy, Users, X } from 'lucide-react';
+import { Info, ListVideo, Newspaper, Palette, Radio, SlidersHorizontal, Sparkles, SquareCheck, Trash2, Trophy, Users, X } from 'lucide-react';
 import themes from '@/theme/themes.json';
 import { LEAGUES, SPORTS } from '@/lib/leagues';
 import { ago, api, get, post, putSettings, type FeedRow, type Settings as SettingsData, type SettingsBundle, type Show, type Team, type Topic } from './api';
 import { importTakeout, type ImportReport } from './importer';
 import Customize, { AddChannel, AddShelf, type TabInfo } from './Customize';
 import People from './People';
+import Quiz from './Quiz';
 
 type Props = {
   bundle: SettingsBundle;
@@ -22,6 +23,7 @@ type Props = {
 const SECTIONS = [
   { id: 'look', name: 'Look', Icon: Palette },
   { id: 'customize', name: 'Customize', Icon: SquareCheck },
+  { id: 'quiz', name: 'Taste quiz', Icon: Sparkles },
   { id: 'picks', name: 'Picks', Icon: SlidersHorizontal },
   { id: 'sources', name: 'Sources', Icon: ListVideo },
   { id: 'live', name: 'Live', Icon: Radio },
@@ -82,6 +84,7 @@ export default function Settings({ bundle, tabs, section, onSection, onChange, o
           <div className="setpane">
             {section === 'look' && <Look s={s} save={save} />}
             {section === 'customize' && <Customize bundle={bundle} tabs={tabs} save={save} onDataChanged={onDataChanged} onSection={onSection} onDone={onClose} toast={toast} />}
+            {section === 'quiz' && <Quiz bundle={bundle} save={save} onDataChanged={onDataChanged} onDone={onClose} toast={toast} />}
             {section === 'people' && bundle.me.owner && <People toast={toast} />}
             {section === 'picks' && <Picks s={s} save={save} />}
             {section === 'sources' && <Sources owner={bundle.me.owner} has={bundle.has} saveSecrets={saveSecrets} toast={toast} onDataChanged={onDataChanged} />}

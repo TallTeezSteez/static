@@ -93,6 +93,20 @@ export async function reclassifyCatalog(db: Db, topics: Topic[]): Promise<void> 
   }
 }
 
+/** Puts videos already in the catalog on shelves that were just added. Only adds; nothing leaves the shelf it's on. */
+export async function fileOnShelves(db: Db, shelves: Topic[]): Promise<void> {
+  const r = await db.query<any>('select id, title, channel_title, category_id, duration_s from videos');
+  const rows = r.rows.map((x) => ({
+    id: x.id, topics: classify({ title: x.title, channelTitle: x.channel_title, tags: '', description: '', categoryId: x.category_id, durationS: Number(x.duration_s) }, shelves),
+  })).filter((x) => x.topics.length > 0);
+  for (let i = 0; i < rows.length; i += 1000) {
+    await db.query(
+      `update videos v set topics = (select coalesce(array_agg(distinct t), '{}') from unnest(v.topics || x.topics) as t)
+       from jsonb_to_recordset($1::jsonb) as x(id text, topics text[]) where v.id = x.id`,
+      [jsonParam(rows.slice(i, i + 1000))]);
+  }
+}
+
 async function unknownIds(db: Db, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const r = await db.query<{ id: string }>(`select id from videos where id = any($1) and live_state = 'none' and source <> 'lookup'`, [ids]);
@@ -179,13 +193,24 @@ async function gatherUploads(deps: Deps, yt: YouTube, topics: Topic[], hiddenTop
   return { channels: ok.length, videos: videos.length, error };
 }
 
-/** Today's search list: every topic's queries in one line, starting at a spot that moves each day. */
-export function searchPlan(topics: Topic[], now: Date): { topic: Topic; q: string }[] {
+type Search = { topic: Topic; q: string };
+
+/**
+ * Today's search list: every topic's queries in one line, starting at a spot that moves each day. A shelf someone loves
+ * gets one of its searches in every day, ahead of the line, as long as that leaves half the day for the rest.
+ */
+export function searchPlan(topics: Topic[], now: Date, love: string[] = []): Search[] {
   const all = topics.flatMap((topic) => topic.queries.map((q) => ({ topic, q })));
   if (all.length <= MAX_SEARCHES_PER_DAY) return all;
   const day = Math.floor(now.getTime() / 86400_000);
-  const start = (day * MAX_SEARCHES_PER_DAY) % all.length;
-  return Array.from({ length: MAX_SEARCHES_PER_DAY }, (_, i) => all[(start + i) % all.length]);
+  const loved = topics.filter((t) => love.includes(t.id) && t.queries.length > 0);
+  const most = Math.min(loved.length, MAX_SEARCHES_PER_DAY / 2);
+  const first = Array.from({ length: most }, (_, i) => loved[(day * most + i) % loved.length])
+    .map((topic) => ({ topic, q: topic.queries[day % topic.queries.length] }));
+  const rest = all.filter((s) => !first.some((f) => f.topic.id === s.topic.id && f.q === s.q));
+  const seats = Math.min(MAX_SEARCHES_PER_DAY - first.length, rest.length);
+  const start = (day * seats) % rest.length;
+  return [...first, ...Array.from({ length: seats }, (_, i) => rest[(start + i) % rest.length])];
 }
 
 /** The date in California, which is where and when YouTube's daily allowance starts over. */
@@ -210,7 +235,7 @@ export const countSearch = (db: Db, now: Date) => addSearches(db, now, 1, 0);
 /** YouTube says the day's searches are gone: nothing else should try until tomorrow. */
 export const spendSearches = (db: Db, now: Date) => addSearches(db, now, 0, SEARCH_DAILY_CAP);
 
-async function gatherSearch(deps: Deps, yt: YouTube, topics: Topic[], hiddenTopics: string[], blockWords: string[]): Promise<{ queries: number; videos: number; error?: string; skipped?: string }> {
+async function gatherSearch(deps: Deps, yt: YouTube, topics: Topic[], wanted: Search[], blockWords: string[]): Promise<{ queries: number; videos: number; error?: string; skipped?: string }> {
   const { db } = deps;
   const now = deps.now();
   const day = quotaDay(now);
@@ -218,7 +243,7 @@ async function gatherSearch(deps: Deps, yt: YouTube, topics: Topic[], hiddenTopi
   const usedToday = saved0 && saved0.day === day ? saved0.n : 0;
   // people the owner invited stop one full run short, so the owner's own morning run always has room
   const cap = db.owner ? SEARCH_DAILY_CAP - MAX_SEARCHES_PER_DAY : SEARCH_DAILY_CAP;
-  const plan = searchPlan(topics.filter((t) => !hiddenTopics.includes(t.id)), now).slice(0, Math.max(0, cap - usedToday));
+  const plan = wanted.slice(0, Math.max(0, cap - usedToday));
   if (plan.length === 0) return { queries: 0, videos: 0, skipped: 'search-limit' };
 
   const after = new Date(now.getTime() - SEARCH_WINDOW_DAYS * 86400_000);
@@ -289,7 +314,7 @@ export async function runGather(deps: Deps, opts: { force?: boolean; kinds?: ('u
   const secrets = await loadSecrets(db);
   if (!secrets.youtubeKey) return { skipped: ['no-key'] };
   const yt = new YouTube(secrets.youtubeKey, deps.fetch);
-  const { topics, blockWords, hiddenTopics } = await loadSettings(db);
+  const { topics, blockWords, hiddenTopics, taste } = await loadSettings(db);
   if ((await kvGet<number>(db, 'classify:version')) !== CLASSIFY_VERSION) {
     await reclassifyCatalog(db, topics);
     await kvSet(db, 'classify:version', CLASSIFY_VERSION);
@@ -310,7 +335,7 @@ export async function runGather(deps: Deps, opts: { force?: boolean; kinds?: ('u
         const r = await gatherUploads(deps, yt, topics, hiddenTopics);
         result.uploads = { channels: r.channels, videos: r.videos }; detail = result.uploads; error = r.error;
       } else {
-        const r = await gatherSearch(deps, yt, topics, hiddenTopics, blockWords);
+        const r = await gatherSearch(deps, yt, topics, searchPlan(topics.filter((t) => !hiddenTopics.includes(t.id)), started, taste.love), blockWords);
         if (r.skipped) { result.skipped.push(r.skipped); continue; } // the day's searches are spent: not a failure, nothing to log
         result.search = { queries: r.queries, videos: r.videos }; detail = result.search; error = r.error;
       }
@@ -323,6 +348,28 @@ export async function runGather(deps: Deps, opts: { force?: boolean; kinds?: ('u
     if (error) { result.error = error; break; } // out of quota: the next kind would fail too
   }
   return result;
+}
+
+const FILL_SEARCHES = 12;
+
+/**
+ * Fills shelves the taste quiz just added, without waiting for tomorrow: first from the catalog, then with a few
+ * searches, spread evenly. The ones switched off are only filed, so their videos stay out of the picks.
+ */
+export async function fillShelves(deps: Deps, ids: string[]): Promise<GatherResult> {
+  const { db } = deps;
+  const { topics, blockWords, hiddenTopics } = await loadSettings(db);
+  const shelves = topics.filter((t) => ids.includes(t.id));
+  if (shelves.length === 0) return { skipped: ['no-shelves'] };
+  await fileOnShelves(db, shelves);
+  const { youtubeKey } = await loadSecrets(db);
+  if (!youtubeKey) return { skipped: ['no-key'] };
+  const on = shelves.filter((t) => !hiddenTopics.includes(t.id));
+  const most = Math.max(0, ...on.map((t) => t.queries.length));
+  const wanted = Array.from({ length: most }, (_, i) => on.filter((t) => t.queries[i]).map((topic) => ({ topic, q: topic.queries[i] }))).flat().slice(0, FILL_SEARCHES);
+  if (wanted.length === 0) return { skipped: [] };
+  const r = await gatherSearch(deps, new YouTube(youtubeKey, deps.fetch), topics, wanted, blockWords);
+  return r.skipped ? { skipped: [r.skipped] } : { search: { queries: r.queries, videos: r.videos }, skipped: [], error: r.error };
 }
 
 const ON_A_LIST = `exists (select 1 from kv where key like 'list:%' and value->'ids' ? v.id)`; // favorites and playlists keep their videos

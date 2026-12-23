@@ -3,8 +3,10 @@ import { kvGet, kvSet } from './db';
 import { DEFAULT_TOPICS } from './topics';
 import { DEFAULT_BLOCK_WORDS } from './quality';
 import { SPORTS, isLeague } from './leagues';
+import { NO_TASTE, cleanTaste } from './taste';
 
 const MAX_TEAMS = 6;
+const MAX_TOPICS = 40; // the ten it starts with, everything the quiz can add, and room for his own
 
 export const DEFAULT_SHOWS: Show[] = [
   {
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hiddenTabs: [],
   hiddenTopics: [],
   hiddenSections: [],
+  taste: NO_TASTE,
   setupDone: true,
   watchWords: ['Whiplash', 'GTA 6 PC', 'GTA VI PC', 'DexNom', 'Marvisak', 'GDK', 'jailbreak', 'homebrew'],
 };
@@ -100,7 +103,7 @@ export function mergeSettings(current: Settings, patch: any): Settings {
     };
   }
   if (Array.isArray(patch.topics)) {
-    const topics = patch.topics.map(cleanTopic).filter((t: Topic | null): t is Topic => !!t).slice(0, 20);
+    const topics = patch.topics.map(cleanTopic).filter((t: Topic | null): t is Topic => !!t).slice(0, MAX_TOPICS);
     if (topics.length) next.topics = topics;
   }
   // an empty list is a real choice for both of these: no sport tabs, or no favorite team
@@ -114,6 +117,7 @@ export function mergeSettings(current: Settings, patch: any): Settings {
   for (const k of ['hiddenTabs', 'hiddenTopics', 'hiddenSections'] as const) {
     if (Array.isArray(patch[k])) next[k] = [...new Set(strList(patch[k], 60, 30).filter((id) => /^[a-z0-9-]+$/.test(id)))];
   }
+  if (patch.taste && typeof patch.taste === 'object') next.taste = cleanTaste(patch.taste);
   if (typeof patch.setupDone === 'boolean') next.setupDone = patch.setupDone;
   if (Array.isArray(patch.shows)) next.shows = patch.shows.map(cleanShow).filter((s: Show | null): s is Show => !!s).slice(0, 40);
   return next;
