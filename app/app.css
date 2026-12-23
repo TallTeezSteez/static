@@ -603,12 +603,11 @@ button.cell:not(:disabled):hover, .cell.on { border-color: var(--accent); }
 .nowbar .more .icon { transition: transform var(--dur-2) var(--ease); }
 .nowbar .more[aria-expanded='true'] .icon { transform: rotate(180deg); }
 .below { padding: var(--sp-5) var(--gutter) var(--sp-8); border-bottom: 1px solid var(--line-soft); font-size: var(--fs-md); line-height: 1.5; }
-.below > * { max-width: 800px; }
 .below p { margin: 0; }
 .below .about { display: grid; gap: var(--sp-2); justify-items: start; padding: var(--sp-4); border-radius: var(--r-lg); background: var(--fill-soft); }
-.below > header { display: flex; align-items: baseline; gap: var(--sp-2); margin: var(--sp-6) 0 var(--sp-3); }
-.below > header h2 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-bold); }
-.below > header .btn { align-self: center; }
+.below .talk > header { display: flex; align-items: baseline; gap: var(--sp-2); margin: var(--sp-6) 0 var(--sp-3); }
+.below .talk > header h2 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-bold); }
+.below .talk > header .btn { align-self: center; }
 .below .words { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 .below .words.short { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .below .words a, .textbtn { color: var(--accent); }
@@ -625,9 +624,19 @@ button.cell:not(:disabled):hover, .cell.on { border-color: var(--accent); }
 .replies .face { width: 26px; height: 26px; font-size: var(--fs-xs); }
 .moreof { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); padding-top: var(--sp-3); }
 .bones { display: grid; gap: var(--sp-3); width: 100%; padding: var(--sp-2) 0; }
-/* The video gives up some height so the first comments show with it. Further down it's in the corner, and the words stay clear of it. */
+/* The video gives up some height so the first comments show with it. */
 @media (min-width: 761px) { .playerwrap.roomy .stage { max-height: 56dvh; } }
-@media (min-width: 1001px) { .below > * { max-width: min(800px, 100% - 420px); } }
+/* Wide enough for two columns: comments, and the description beside them. Further down, the corner video takes the
+   space under the description, so it never covers a comment. */
+@media (min-width: 1001px) {
+  .playerwrap, .below { --side-w: 320px; }
+  .below { display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w); gap: var(--sp-6); align-items: start; padding-inline: max(var(--gutter), (100% - 1400px) / 2); }
+  .below .about { grid-column: 2; grid-row: 1; }
+  .below .talk { grid-column: 1; grid-row: 1; }
+  .below .talk > header { margin-top: 0; }
+  .playerwrap.roomy.docked .stage { width: var(--side-w); height: calc(var(--side-w) * 9 / 16 + 36px); }
+}
+@media (min-width: 1200px) { .playerwrap, .below { --side-w: 400px; } }
 /* On a phone the video stays put on top and the comments scroll under it. */
 @media (max-width: 760px) and (orientation: portrait) {
   .below { max-height: calc(100dvh - 56.25vw - 172px); box-sizing: border-box; overflow-y: auto; padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }

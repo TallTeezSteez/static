@@ -36,16 +36,18 @@ export default function Below({ pick, onTime }: { pick: Pick; onTime?: OnTime })
         ) : aboutFailed ? <p className="muted">{aboutFailed}</p> : <Lines n={3} />}
       </div>
 
-      <header>
-        <h2>Comments</h2>
-        {!!about?.comments && <span className="muted">{about.comments.toLocaleString('en-US')}</span>}
-        <span className="grow" />
-        <a className="btn small ghost" href={watchUrl(pick)} target="_blank" rel="noopener noreferrer"><ExternalLink className="icon" /> Write one on YouTube</a>
-      </header>
-      {list.off ? <p className="muted">This channel turned comments off for this video.</p>
-        : list.comments.length === 0 && list.done ? <p className="muted">No comments yet.</p>
-          : list.comments.map((c) => <OneComment key={c.id} comment={c} {...reading} />)}
-      <More list={list} label="More comments" />
+      <div className="talk">
+        <header>
+          <h2>Comments</h2>
+          {!!about?.comments && <span className="muted">{about.comments.toLocaleString('en-US')}</span>}
+          <span className="grow" />
+          <a className="btn small ghost" href={watchUrl(pick)} target="_blank" rel="noopener noreferrer"><ExternalLink className="icon" /> Write one on YouTube</a>
+        </header>
+        {list.off ? <p className="muted">This channel turned comments off for this video.</p>
+          : list.comments.length === 0 && list.done ? <p className="muted">No comments yet.</p>
+            : list.comments.map((c) => <OneComment key={c.id} comment={c} {...reading} />)}
+        <More list={list} label="More comments" />
+      </div>
     </section>
   );
 }
