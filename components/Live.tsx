@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Pencil, Play, RefreshCw } from 'lucide-react';
 import { ago, compact, get, type LiveData, type LiveItem, type ShowSlot } from './api';
 import { PLATFORM, PlatformBadge, PlatformLogo, type PlatformName } from './Platform';
+import Face from './Face';
 import type { NowPlaying } from './Player';
 import { CardSkeletons } from './Skeleton';
 
@@ -22,12 +23,6 @@ type Filter = 'all' | PlatformName;
 const savedFilter = (): Filter => {
   try { const v = localStorage.getItem(FILTER_KEY); return v === 'youtube' || v === 'twitch' ? v : 'all'; } catch { return 'all'; }
 };
-
-/** A streamer's profile picture, or their first letter when there isn't one. */
-function Face({ url, name }: { url?: string; name: string }) {
-  const [broken, setBroken] = useState(false);
-  return <span className="face" aria-hidden="true">{url && !broken ? <img src={url} alt="" loading="lazy" onError={() => setBroken(true)} /> : name.slice(0, 1).toUpperCase()}</span>;
-}
 
 /** Who comes first, then what: the channel is the headline, the stream's title sits under it. */
 export function LiveCard({ item, onPlay, followed }: { item: LiveItem; onPlay: () => void; followed?: boolean }) {

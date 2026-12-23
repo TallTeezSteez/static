@@ -58,8 +58,8 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToastMsg(''), 3200);
   }, []);
 
-  /** The player sits above the page, so the page starts where the player ends. */
-  const playerHeight = () => mainRef.current?.querySelector<HTMLElement>('.playerwrap')?.offsetHeight || 0;
+  /** The player sits above the page, so the page starts where the player, and the comments when they're open, end. */
+  const playerHeight = () => [...(mainRef.current?.querySelectorAll<HTMLElement>('.playerwrap, .below') || [])].reduce((sum, el) => sum + el.offsetHeight, 0);
   const toPageTop = useCallback(() => {
     browseAt.current = 0;
     mainRef.current?.scrollTo({ top: playerHeight() });

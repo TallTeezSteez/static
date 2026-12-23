@@ -2,6 +2,7 @@ import type { Deps, TimeBucket } from './types';
 import { COOKIE, checkPassword, createSession, dropSession, findSession, hasPassword, readCookie, sessionCookie, setPassword } from './auth';
 import { jsonParam, kvGet, kvSet } from './db';
 import { cancelInvite, checkPersonPassword, cleanName, createInvite, ensurePerson, failsKey, findByName, forEachPerson, getPerson, join, listPeople, personDb, readInvite, removePerson, touchPerson, type Person } from './people';
+import { getAbout, getComments, getReplies } from './comments';
 import { applyEvent } from './events';
 import { buildGames, refreshReleases } from './games';
 import { fillShelves, pruneCatalog, runGather } from './gather';
@@ -27,6 +28,7 @@ export function json(data: unknown, status = 200, headers: Record<string, string
   return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 }
 const bad = (message: string, status = 400) => json({ error: message }, status);
+const answer = (r: object | { error: string; status: number }) => ('error' in r && 'status' in r ? bad(String(r.error), Number(r.status)) : json(r));
 const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to } });
 
 const MAX_LOGIN_FAILS = 10;
@@ -231,6 +233,11 @@ const PRIVATE: Record<string, Handler> = {
     const q = (c.url.searchParams.get('q') || '').trim().slice(0, MAX_QUERY);
     return q ? json(await searchLive(c, q)) : bad('Type something to search for.');
   },
+
+  // What's under a video in the player: its description, its comments, and the replies to one comment.
+  'GET /api/video/about': async (c) => answer(await getAbout(c, c.url.searchParams.get('id') || '')),
+  'GET /api/video/comments': async (c) => answer(await getComments(c, c.url.searchParams.get('id') || '', c.url.searchParams.get('page') || '')),
+  'GET /api/video/replies': async (c) => answer(await getReplies(c, c.url.searchParams.get('id') || '', c.url.searchParams.get('page') || '')),
 
   'POST /api/event': async (c) => ((await applyEvent(c, c.body || {})) ? json({ ok: true }) : bad('That did not make sense.')),
 

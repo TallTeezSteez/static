@@ -1,3 +1,4 @@
+import type { Comment, CommentPage, VideoAbout } from './comments';
 import type { Fetch, Video } from './types';
 import { parseIsoDuration } from './duration';
 
@@ -9,7 +10,8 @@ export class QuotaError extends Error {
 }
 export class YouTubeError extends Error {
   status: number;
-  constructor(status: number, message: string) { super(message); this.name = 'YouTubeError'; this.status = status; }
+  reason: string; // YouTube's own word for it, like "commentsDisabled"
+  constructor(status: number, message: string, reason = '') { super(message); this.name = 'YouTubeError'; this.status = status; this.reason = reason; }
 }
 
 export type SearchOpts = { publishedAfter?: Date; duration?: 'long' | 'medium' | 'any'; order?: 'viewCount' | 'date' | 'relevance'; max?: number };
@@ -29,7 +31,7 @@ export class YouTube {
     // Google reports a used-up allowance two ways: the old 403 "quotaExceeded" and the newer 429 "Quota exceeded for…".
     const message: string = body?.error?.message || '';
     if ((res.status === 403 || res.status === 429) && (/quota|rateLimit/i.test(reason) || /quota/i.test(message))) throw new QuotaError();
-    throw new YouTubeError(res.status, body?.error?.message || `YouTube answered ${res.status}`);
+    throw new YouTubeError(res.status, body?.error?.message || `YouTube answered ${res.status}`, reason);
   }
 
   /** Newest video ids on a channel. Every channel has an uploads playlist: its id with "UC" swapped for "UU". */
@@ -55,6 +57,29 @@ export class YouTube {
       for (const it of data.items || []) out.push(toVideo(it));
     }
     return out;
+  }
+
+  /** One video's full description and counts. Null when YouTube no longer has it. */
+  async videoAbout(id: string): Promise<VideoAbout | null> {
+    const it = (await this.get('videos', { part: 'snippet,statistics', id })).items?.[0];
+    if (!it) return null;
+    const count = (v: unknown) => (v === undefined ? null : Number(v)); // a channel can hide its likes, and comments can be off
+    return {
+      description: String(it.snippet?.description || ''), publishedAt: it.snippet?.publishedAt || null,
+      views: count(it.statistics?.viewCount), likes: count(it.statistics?.likeCount), comments: count(it.statistics?.commentCount),
+    };
+  }
+
+  async comments(videoId: string, pageToken = ''): Promise<CommentPage> {
+    const data = await this.get('commentThreads', { part: 'snippet', videoId, order: 'relevance', textFormat: 'plainText', maxResults: '30', ...(pageToken ? { pageToken } : {}) });
+    const comments = (data.items || []).map((t: any) => toComment(t.snippet?.topLevelComment, t.snippet?.channelId, t.snippet?.totalReplyCount));
+    return { comments, next: data.nextPageToken || null };
+  }
+
+  /** The replies under one comment. */
+  async replies(parentId: string, pageToken = ''): Promise<CommentPage> {
+    const data = await this.get('comments', { part: 'snippet', parentId, textFormat: 'plainText', maxResults: '50', ...(pageToken ? { pageToken } : {}) });
+    return { comments: (data.items || []).map((c: any) => toComment(c, c.snippet?.channelId)), next: data.nextPageToken || null };
   }
 
   /** Profile pictures by channel id. */
@@ -124,6 +149,15 @@ export class YouTube {
     const it = data.items?.[0];
     return it ? { id: it.id, title: it.snippet?.title || '' } : null;
   }
+}
+
+function toComment(it: any, channelId?: string, replies = 0): Comment {
+  const sn = it?.snippet || {};
+  return {
+    id: it?.id || '', author: sn.authorDisplayName || 'Someone', face: sn.authorProfileImageUrl || '', text: String(sn.textDisplay || ''),
+    at: sn.publishedAt || null, edited: !!sn.updatedAt && sn.updatedAt !== sn.publishedAt, likes: Number(sn.likeCount || 0), replies,
+    creator: !!channelId && sn.authorChannelId?.value === channelId,
+  };
 }
 
 function toVideo(it: any): Video {
