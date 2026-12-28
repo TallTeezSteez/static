@@ -1,9 +1,9 @@
 /* ==========================================================================================================
-   Wyatt's app theme: TOKENS (colors, corners, spacing, type, shadows, motion).
+   The owner's app theme: TOKENS (colors, corners, spacing, type, shadows, motion).
    Catppuccin Mocha is the home look. Every app loads this file first and only ever uses these variables.
    Rule: never write a color, corner size or shadow by hand in an app. If one is missing, add it here.
    Switch the look with <html data-theme="...">. There are 19 looks; themes.json is the list (name, dark or light,
-   one line about it, colors for the picker). Catppuccin: mocha, latte. Plain: dark, black. Wyatt's own:
+   one line about it, colors for the picker). Catppuccin: mocha, latte. Plain: dark, black. Our own:
    wasatch, midnight, glacier, storm, alpenglow, redrock, ember, copper, basalt, spruce, sagebrush (dark) and
    powder, bonneville, aspen, meadow (light).
    Apps also set <html data-mode="dark | light"> (from themes.json) so a rule can say "any light look".
@@ -107,7 +107,7 @@
   --scrim: rgba(0, 0, 0, 0.6);
 }
 
-/* ---- Wyatt's own looks (Nov 2026) ---------------------------------------------------------------------------
+/* ---- Our own looks (Nov 2026) ---------------------------------------------------------------------------
    Built the same way as Mocha: one family of backgrounds, one accent, 14 named colors tuned to sit together,
    and text that passes the contrast check on every background. Each one sets every role, so a whole app follows.
    The accent is always one of the look's own named colors. ---------------------------------------------------- */

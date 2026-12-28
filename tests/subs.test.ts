@@ -27,7 +27,7 @@ function youtube(list: () => string[] | null): Fetch {
       const at = Number(new URL(url).searchParams.get('pageToken') || 0); // one per page, to prove every page is read
       return { items: all.slice(at, at + 1).map((id) => ({ snippet: { title: `Chan ${id[2]}`, resourceId: { channelId: id } } })), ...(at + 1 < all.length ? { nextPageToken: String(at + 1) } : {}) };
     }],
-    [/channels\?.*forHandle=%40wyatt/, () => ({ items: [{ id: ME, snippet: { title: 'Me' } }] })],
+    [/channels\?.*forHandle=%40sampleuser/, () => ({ items: [{ id: ME, snippet: { title: 'Me' } }] })],
     [/channels\?.*[?&]id=/, (url) => ({ items: new URL(url).searchParams.get('id')!.split(',').map((id) => ({ id, snippet: { title: id, thumbnails: { medium: { url: `https://p/${id[2]}` } } } })) })],
     ['/playlistItems?', () => ({ items: [] })],
     ['/channels?', () => ({ items: [] })],
@@ -117,7 +117,7 @@ describe('subscriptions: matching YouTube', () => {
     await saveSecrets(db, { youtubeKey: 'k' });
     let list: string[] | null = [A, B];
     const at = (h: number) => ({ ...deps, fetch: youtube(() => list), now: later(h) });
-    expect((await api('POST', '/api/subs/account', { input: 'wyatt' }, at(0))).body).toMatchObject({ count: 2, account: { id: ME, title: 'Me', error: '' } });
+    expect((await api('POST', '/api/subs/account', { input: 'sampleuser' }, at(0))).body).toMatchObject({ count: 2, account: { id: ME, title: 'Me', error: '' } });
     expect(await names()).toEqual(['Chan A', 'Chan B']);
 
     list = [B, C]; // unsubscribed from A and subscribed to C on YouTube
@@ -135,7 +135,7 @@ describe('subscriptions: matching YouTube', () => {
   it('keeps channels added by hand, and leaves off ones removed here', async () => {
     await saveSecrets(db, { youtubeKey: 'k' });
     await api('POST', '/api/channels', { input: C });
-    await api('POST', '/api/subs/account', { input: '@wyatt' });
+    await api('POST', '/api/subs/account', { input: '@sampleuser' });
     await api('PUT', '/api/subs', { id: A, on: false });
     await api('POST', '/api/refresh', { force: true, only: 'channels' }, { ...deps, now: later(25) });
     expect((await api('GET', '/api/subs')).body.channels.map((c: any) => c.id)).toEqual([B, C]);
@@ -147,7 +147,7 @@ describe('subscriptions: matching YouTube', () => {
     await saveSecrets(db, { youtubeKey: 'k' });
     await channel(A, 'Alpha');
     for (const list of [null, []]) {
-      const r = await api('POST', '/api/subs/account', { input: '@wyatt' }, { ...deps, fetch: youtube(() => list) });
+      const r = await api('POST', '/api/subs/account', { input: '@sampleuser' }, { ...deps, fetch: youtube(() => list) });
       expect([r.status, r.body.error]).toEqual([400, 'YouTube says these subscriptions are private.']);
     }
     expect((await api('POST', '/api/subs/account', { input: '@nobody' })).body.error).toMatch(/find that account/);

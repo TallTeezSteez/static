@@ -1,6 +1,6 @@
 # Taste quiz
 
-Wyatt asked for "a setting or a test or a quiz" in Settings that tunes Static to whoever is watching. The point is finding
+The owner asked for "a setting or a test or a quiz" in Settings that tunes Static to whoever is watching. The point is finding
 new videos that catch the eye without hitting refresh.
 
 ## What it asks (Settings > Taste quiz, also from Customize)

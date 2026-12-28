@@ -36,3 +36,5 @@ DATABASE_URL=... npm run dev
 
 Design: `docs/superpowers/specs/`. Build plan: `docs/superpowers/plans/`.
 Changes go in through a pull request that Claude opens and merges after the Vercel check passes.
+
+MIT license, see [LICENSE](LICENSE).

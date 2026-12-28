@@ -6,7 +6,7 @@
 
 **Version 2026-11-15** (see Changes at the bottom; each app's copy should show the same version).
 
-One look for all of Wyatt's apps: glass windows, round corners, thin lines, and 19 themes to pick from
+One look for all of the owner's apps: glass windows, round corners, thin lines, and 19 themes to pick from
 (Catppuccin Mocha is the home one). This folder is the master copy. Drift loads it directly. Other apps get a copy
 of this folder.
 
@@ -74,9 +74,9 @@ theme, and the slider tests glass. `preview.html#spruce` opens straight in a the
 | --- | --- | --- |
 | Catppuccin | Mocha (the home look) | Latte |
 | Plain | Dark, Black | |
-| Wyatt's own | Wasatch, Midnight, Glacier, Storm, Alpenglow, Redrock, Ember, Copper, Basalt, Spruce, Sagebrush | Powder, Bonneville, Aspen, Meadow |
+| Our own | Wasatch, Midnight, Glacier, Storm, Alpenglow, Redrock, Ember, Copper, Basalt, Spruce, Sagebrush | Powder, Bonneville, Aspen, Meadow |
 
-Each of Wyatt's own is one family of backgrounds, one accent, and 14 named colors tuned to sit together. The
+Each of our own is one family of backgrounds, one accent, and 14 named colors tuned to sit together. The
 accent is always one of the theme's own named colors. Text passes the contrast check on every background
 (`node theme/check.mjs --table` prints the numbers).
 
@@ -92,7 +92,7 @@ accent is always one of the theme's own named colors. Text passes the contrast c
 5. Put the **theme picker** in Settings > Look. The build is in `components.css` section 11 (`.themepick`) and the
    rules are in `SETTINGS.md`. Plain pages: `Themes.picker(el, { value, onPick })` draws it.
 
-**Adding or changing a theme:** add its block to `tokens.css` (copy one of Wyatt's own; set every line), add its
+**Adding or changing a theme:** add its block to `tokens.css` (copy one of our own; set every line), add its
 id, name and one line to `themes.json`, then run `node theme/check.mjs --fix`. That checks contrast and writes
 its colors into `tokens.json`, `themes.json` and `themes.js`. Look at it in `preview.html`.
 
@@ -211,11 +211,11 @@ Any app's chat may change the theme, as long as it changes the master first, so 
 4. Only add what more than one app could use. App-only parts stay in that app's own styles, built from these
    variables.
 5. Changing an existing value (a corner size, a color role) changes every app. Say so in the pull request and ask
-   Wyatt first.
+   the owner first.
 6. After it merges, copy the whole folder into the app you're working on. Other apps pick it up the next time
    they sync (ask Claude to "sync the theme to all apps").
 7. Can't reach the Drift repo? Make the change in the app's copy, note it in the app's pull request as
-   "theme change to send back", and tell Wyatt so it gets added to the master.
+   "theme change to send back", and tell the owner so it gets added to the master.
 
 ## Changes
 
@@ -224,7 +224,7 @@ Any app's chat may change the theme, as long as it changes the master first, so 
   dot and the word. New colors `--fill-soft`, `--fill-hover`, `--line-faint`. Off = the look as it was. An app turns it
   on with one attribute and adds its own parts under `:root[data-clean='on']`. Switch in `preview.html` (top right).
 
-- **2026-11-13** 15 new themes of Wyatt's own: Wasatch, Midnight, Glacier, Storm, Alpenglow, Redrock, Ember, Copper,
+- **2026-11-13** 15 new themes of our own: Wasatch, Midnight, Glacier, Storm, Alpenglow, Redrock, Ember, Copper,
   Basalt, Spruce, Sagebrush (dark) and Powder, Bonneville, Aspen, Meadow (light). New: the list of themes
   (`themes.json`, `themes.js`), the theme picker part (`.themepick`), `data-mode="dark | light"` on `<html>`, the
   theme check (`check.mjs`) and the settings window standard (`SETTINGS.md`). `tokens.json` has every theme's

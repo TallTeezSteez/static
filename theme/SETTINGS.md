@@ -1,6 +1,6 @@
 # The settings window
 
-**Standard for every app.** Written down from Drift's Settings (Nov 2026), which is the one Wyatt likes. An app's
+**Standard for every app.** Written down from Drift's Settings (Nov 2026), which is the one the owner likes. An app's
 settings should look and flow like this, so moving between apps feels the same. The styles are already in
 `components.css` (`.settings`, `.field`, `.navbtn`, `.themepick`); this page is the "how to use them" part.
 
