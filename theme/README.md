@@ -1,8 +1,6 @@
 # Theme
 
-> **This repo** is the shared copy for every app, so `Developer\theme` sits next to the apps on each PC
-> (`git clone https://github.com/TallTeezSteez/theme` in the Developer folder; `git pull` to update).
-> Changes are made in Drift's `theme/` folder first, checked there, then copied here.
+> **The master copy is the `theme/` folder in the [app-team](https://github.com/TallTeezSteez/app-team) repo.** Change it there first, then copy it here.
 
 **Version 2026-11-15** (see Changes at the bottom; each app's copy should show the same version).
 
@@ -198,10 +196,10 @@ Text in text boxes goes to 16 px in touch sizes, so an iPhone doesn't zoom in wh
 
 ## Changing the theme
 
-The master copy lives in the Drift repo (GitHub `TallTeezSteez/drift`, folder `theme/`). Every app has a copy.
+The master copy lives in the app-team repo (GitHub `TallTeezSteez/app-team`, folder `theme/`). Every app has a copy.
 Any app's chat may change the theme, as long as it changes the master first, so all apps stay the same:
 
-1. **Change the master, in its own pull request** on the Drift repo, touching only `theme/`. Never fix the look in
+1. **Change the master, in its own pull request** on the app-team repo, touching only `theme/`. Never fix the look in
    one app only.
 2. In the same pull request: add the new part or value to `tokens.css` / `components.css`, show it in
    `preview.html`, add it to `tokens.json` if it's a color or size, list it in the Parts list above, bump the
