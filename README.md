@@ -1,6 +1,15 @@
 # Static
 
-A picker, live guide, scoreboard and daily paper. One page to open instead of YouTube.
+Static brings videos, live streams, sports scores and a daily paper together in one place.
+
+- Browse recommendations and filter by length.
+- Catch up on new uploads from channels you follow.
+- Resume a video or save it to a playlist.
+- Find live channels and follow chat in full screen.
+
+![Static with sample data](docs/showcase/1.jpg)
+
+## Features
 
 - **Watch:** a wall of recommended videos that keeps loading as you scroll, with Shuffle (R) for a different set a filter by length, and a slider for how big the videos are. Anything half-watched is in the Library under Continue watching. The bar at the top opens New (newest first) or any one shelf as an endless list, and Get new videos checks for more. No Shorts, nothing already seen. Learns from thumbs.
 - **Subscriptions:** everything the channels you're subscribed to put out, newest first, and the channels themselves with a page each. Give it your YouTube @handle once (subscriptions set to public) and the list is matched every day, or import a Google Takeout file.
