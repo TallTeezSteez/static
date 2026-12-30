@@ -1,6 +1,6 @@
 {
   "team": "app-team",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "marked_parts": {
     "AGENTS.md": "86fd61cb8a7992bd22581ff9a24aaef532479d3f0f2f0589533155127cade2b6"
   },
@@ -59,11 +59,11 @@
     ".team/cleanup.py": "c846dd4e0fd8f6125bb7165cc7f288cfc34be613720cae46b13b1f257ab6c7c3",
     ".team/directions.md": "a0fae00cfca54c5a4010e53d9c202045e345cffc81549b6981a6263e5425683d",
     ".team/directions.py": "dd454a4df0f4d6a356a79a2015dbfc0791b65f95bc585f1a0c31b1d40063e051",
-    ".team/family-look.md": "aa310ef3f140cf519b2b09614d4283f39f59ef533e152a74b14596420c200adc",
+    ".team/family-look.md": "e3c8573dc3069e25ad2e15e85b07852258cf00cb16b9483ce958e0fed9640696",
     ".team/handoff.md": "e103aa09d481f043f7e71581116ac774d35fba679cf8e0a1fdf87d8c8a94916b",
     ".team/keys.md": "9aa8bdc7ffadc10025c795183d60e6ac14c0d4816b46330ac98dfd8ef33de1ef",
     ".team/lead.md": "209a05e1c3fcfaf1c779ab37ece19527ae260129e74718301cb30d6ac28c1ea1",
-    ".team/look.py": "1cec8bca3300623af1ed5bda6950ff0096841904892e918815df149c6108bdef",
+    ".team/look.py": "67f2e13fa0760d5f583916ab191187ea2971f7bba1bd0ce206f6bdcc5f1e1366",
     ".team/models.md": "25ae96974135a841583a19bce7169a2d9d2244f26ea04ce56dfab33f04ffb733",
     ".team/pipelines.md": "826378c47740b70cfd9071c283cb2af1bac1f705093f75be48891ddb713e477e",
     ".team/playbook.md": "9350dda0c3c48d047855232e3c5a30d7156af94c3fce2f8c9b021b0e4280bb68",

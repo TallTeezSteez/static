@@ -90,6 +90,18 @@ def lines(root, base):
             if Path(name).suffix.lower() in CODE and not OURS.search(name) and by_hand(line)]
 
 
+def progress_only(root, base):
+    """A team install or progress update must not force an unrelated redesign."""
+    if not base:
+        return False
+    paths = git(root, "diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD").split("\0")[:-1]
+    pages = {"README.md", "CHANGELOG.md", "docs/milestones.md", "AGENTS.md", "CLAUDE.md",
+             "t3.json", ".github/workflows/team-checks.yml"}
+    team = (".team/", ".agents/skills/", ".claude/agents/", ".claude/skills/", ".codex/agents/")
+    return bool(paths) and all(p in pages or p.startswith(team) or
+                               re.fullmatch(r"docs/showcase/[1-6]\.jpg", p) for p in paths)
+
+
 def check(root, base, newest=None):
     """Problems as (FAIL or LOOK, text). newest is only given in tests."""
     folder, found = root / FOLDER, []
@@ -101,7 +113,8 @@ def check(root, base, newest=None):
     elif not newest:
         found.append(("LOOK", "Couldn't read the newest version of the look from here"))
     elif order(mine) < order(newest):
-        found.append(("FAIL", f"This app has look {mine}, and {newest} is out. Copy it with look.py --update"))
+        level = "LOOK" if progress_only(root, base) else "FAIL"
+        found.append((level, f"This app has look {mine}, and {newest} is out. Copy it with look.py --update before changing the app"))
     elif order(mine) > order(newest):
         found.append(("LOOK", f"This app has look {mine}, newer than its home ({newest}). Put it in the app-team repo's theme folder first"))
     stamp = folder / STAMP

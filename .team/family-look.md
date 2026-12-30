@@ -11,7 +11,7 @@ Its name, logo, one main color, its layout, its words, and one signature idea. N
 ## One home
 - The look lives in the `theme/` folder of the owner's app-team repo, with a version. An app holds an exact copy in `theme/` and never changes it there.
 - `.team/run.cmd look.py --update` copies the newest into an app, from the app-team folder on the PC (pull it first). A brand-new app gets it from the installer. Then look at every screen.
-- `.team/run.cmd look.py` fails when an app is on an old version, changed its copy, or writes its own font, size or color. `precheck.py` runs it too. `look.py --all` counts how much an older app still does by hand.
+- `.team/run.cmd look.py` fails when an app is on an old version, changed its copy, or writes its own font, size or color. `precheck.py` runs it too. A branch that only updates team or progress files gets a reminder about an old version. Changes to the app still require the newest version. `look.py --all` counts how much an older app still does by hand.
 - **Something's missing?** Add it to the look first, then use it. Never fix it in one app only.
 - **A real exception,** like a color the user picked? Write `look: ok` and the reason on that line.
 - Older app with hundreds of its own sizes? Only new lines are checked. Move the rest over one screen at a time.
